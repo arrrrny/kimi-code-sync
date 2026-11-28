@@ -14,6 +14,7 @@ import type { IFlagService } from '#/app/flag/flag';
 import { resolveFallbackModel } from './configSection';
 
 export const FALLBACK_MODEL_STRATEGY = 'fallback_model';
+export const FALLBACK_MODEL_WARNING_CODE = 'fallback-model';
 
 export interface FallbackModelSwap {
   readonly model: LlmRequestModel;
@@ -38,8 +39,16 @@ const FALLBACK_ELIGIBLE_KINDS: ReadonlySet<LlmErrorMessage['kind']> = new Set([
   'quota_exhausted',
 ]);
 
+const FALLBACK_MODEL_RESERVE_KEY = 'fallback_reserve';
+const FALLBACK_MODEL_RESERVE_MS = 10 * 60 * 1000;
+
 function isRotationEligible(error: LlmErrorMessage): boolean {
   return error.kind === 'rate_limit' || isAuthRejection(error);
+}
+
+function isServerSideFault(error: LlmErrorMessage): boolean {
+  if (error.kind === 'overloaded') return true;
+  return error.kind === 'status' && error.statusCode !== undefined && error.statusCode >= 500;
 }
 
 function isModelNotFound(error: LlmErrorMessage): boolean {
@@ -74,7 +83,11 @@ export function createFallbackModelRecovery(deps: FallbackModelRecoveryDeps): Ll
 
       if (isRotationEligible(ctx.error)) {
         if (rotationAvailable(ctx)) return undefined;
-      } else if (!FALLBACK_ELIGIBLE_KINDS.has(ctx.error.kind) && !isModelNotFound(ctx.error)) {
+      } else if (
+        !FALLBACK_ELIGIBLE_KINDS.has(ctx.error.kind) &&
+        !isModelNotFound(ctx.error) &&
+        !isServerSideFault(ctx.error)
+      ) {
         return undefined;
       }
 
@@ -92,7 +105,9 @@ export function createFallbackModelRecovery(deps: FallbackModelRecoveryDeps): Ll
         const entry: LlmRecoveryEntry = {
           strategy: FALLBACK_MODEL_STRATEGY,
           action: alias,
-          detail: `${ctx.request.model.spec.name} → ${alias}`,
+          detail: isServerSideFault(ctx.error)
+            ? `${ctx.request.model.spec.name} → ${alias} (server error; fallback reserved for 10 minutes)`
+            : `${ctx.request.model.spec.name} → ${alias}`,
           rewrite: (request) => ({
             ...request,
             model: swap.model,
@@ -100,7 +115,27 @@ export function createFallbackModelRecovery(deps: FallbackModelRecoveryDeps): Ll
             endpoint: swap.endpoint ?? request.endpoint,
           }),
         };
-        return entry;
+        if (!isServerSideFault(ctx.error)) return entry;
+        const until = Date.now() + FALLBACK_MODEL_RESERVE_MS;
+        return {
+          ...entry,
+          reuse: { key: FALLBACK_MODEL_RESERVE_KEY },
+          rewrite: (request) => {
+            if (Date.now() >= until) return request;
+            let reserved: FallbackModelSwap;
+            try {
+              reserved = deps.resolveSwap(request, alias, request.model.thinking?.effort);
+            } catch {
+              return request;
+            }
+            return {
+              ...request,
+              model: reserved.model,
+              protocol: reserved.protocol ?? request.protocol,
+              endpoint: reserved.endpoint ?? request.endpoint,
+            };
+          },
+        };
       }
       return undefined;
     },

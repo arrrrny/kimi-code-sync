@@ -59,6 +59,10 @@ packages/agent-core-v2/src/session/substitute/state.ts                  :: subst
 packages/agent-core-v2/src/session/fallback/state.ts                    :: fallbackModelActiveKey
 packages/agent-core-v2/src/session/substitute/flag.ts                   :: substitute
 
+# --- provider-error fallback + 10-minute reserve (spec 2027) ---
+packages/agent-core-v2/src/session/fallback/recovery.ts                 :: FALLBACK_MODEL_RESERVE_KEY
+packages/agent-core-v2/src/agent/loop/turnProjection.ts                 :: fallback-model
+
 # --- session-list command (PR #41 group) ---
 apps/kimi-code/src/cli/sub/session.ts                                   :: handleSessionList
 apps/kimi-code/test/cli/session.test.ts                                 :: handleSessionList
