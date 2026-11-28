@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import type {
-  LlmRecoveryContext,
-  LlmRecoveryRecord,
+import {
+  createRecoveryMemory,
+  type LlmRecoveryContext,
+  type LlmRecoveryRecord,
 } from '@moonshot-ai/core/llm/policy/recovery';
 import type { LlmErrorMessage } from '@moonshot-ai/core/llm/response';
 import type {
@@ -21,6 +22,13 @@ function makeRequest(name: string): LlmRequest {
     protocol: { base: {} as never },
     model: { spec: { provider: 'test', name } },
     content: { messages: [] },
+  };
+}
+
+function makeRoutedRequest(name: string): LlmRequest {
+  return {
+    ...makeRequest(name),
+    protocol: { base: {} as never, recoveryKey: 'test-route' },
   };
 }
 
@@ -256,5 +264,140 @@ describe('createFallbackModelRecovery', () => {
     expect(
       await recovery.propose(ctx({ error: errorOf('unknown', 400), request: makeRequest('primary') })),
     ).toBeUndefined();
+  });
+});
+
+describe('createFallbackModelRecovery server-side faults (US5)', () => {
+  it('U11: proposes for 5xx status errors like [provider.api_error] fetch failed', async () => {
+    for (const statusCode of [500, 502, 503, 504]) {
+      const d = deps({ fallback: { model: 'fb1' } });
+      const recovery = createFallbackModelRecovery(d);
+      const entry = await recovery.propose(
+        ctx({ error: errorOf('status', statusCode), request: makeRequest('primary') }),
+      );
+      expect(entry?.action).toBe('fb1');
+    }
+  });
+
+  it('U12: proposes for the overloaded kind', async () => {
+    const d = deps({ fallback: { model: 'fb1' } });
+    const recovery = createFallbackModelRecovery(d);
+    const entry = await recovery.propose(
+      ctx({ error: errorOf('overloaded', 529), request: makeRequest('primary') }),
+    );
+    expect(entry?.action).toBe('fb1');
+  });
+
+  it('U13: still declines plain 4xx status errors', async () => {
+    const d = deps({ fallback: { model: 'fb1' } });
+    const recovery = createFallbackModelRecovery(d);
+    for (const statusCode of [400, 422]) {
+      expect(
+        await recovery.propose(
+          ctx({ error: errorOf('status', statusCode), request: makeRequest('primary') }),
+        ),
+      ).toBeUndefined();
+    }
+  });
+
+  it('U16: transient failures do not arm a reservation', async () => {
+    for (const kind of ['provider', 'timeout', 'connection', 'quota_exhausted'] as const) {
+      const d = deps({ fallback: { model: 'fb1' } });
+      const recovery = createFallbackModelRecovery(d);
+      const entry = await recovery.propose(
+        ctx({ error: errorOf(kind), request: makeRequest('primary') }),
+      );
+      expect(entry?.reuse).toBeUndefined();
+    }
+  });
+
+  it('U14: a server-fault proposal is persisted by the recovery memory and serves later requests', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+      const d = deps({ fallback: { model: 'fb1' } });
+      const recovery = createFallbackModelRecovery(d);
+      const memory = createRecoveryMemory();
+      const request = makeRoutedRequest('primary');
+
+      const entry = await recovery.propose(ctx({ error: errorOf('status', 500), request }));
+      expect(entry?.reuse?.key).toBeTypeOf('string');
+      memory.record(request, entry!);
+
+      const seeded = memory.read(request);
+      expect(seeded).toHaveLength(1);
+      const served = seeded[0]!.rewrite!(request);
+      expect(served).not.toBe(request);
+      expect(served.model.spec.name).toBe('fb1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('U15: the reservation expires after ten minutes and the primary is used again', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+      const d = deps({ fallback: { model: 'fb1' } });
+      const recovery = createFallbackModelRecovery(d);
+      const memory = createRecoveryMemory();
+      const request = makeRoutedRequest('primary');
+
+      const entry = await recovery.propose(ctx({ error: errorOf('status', 500), request }));
+      memory.record(request, entry!);
+      expect(memory.read(request)).toHaveLength(1);
+
+      vi.setSystemTime(new Date('2026-01-01T00:10:00Z'));
+      expect(entry?.rewrite!(request)).toBe(request);
+      expect(memory.read(request)).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('A6: fault serves the fallback, a tier advance re-arms the reserve, expiry returns to the primary', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+      const d = deps({ fallback: { model: 'fb1', secondaryModel: 'fb2' } });
+      const recovery = createFallbackModelRecovery(d);
+      const memory = createRecoveryMemory();
+      const request = makeRoutedRequest('primary');
+
+      const first = await recovery.propose(ctx({ error: errorOf('status', 500), request }));
+      expect(first?.action).toBe('fb1');
+      memory.record(request, first!);
+
+      expect(
+        memory.read(request).map((seeded) => seeded.rewrite!(request).model.spec.name),
+      ).toEqual(['fb1']);
+
+      vi.setSystemTime(new Date('2026-01-01T00:05:00Z'));
+      const advanced = await recovery.propose(
+        ctx({
+          error: errorOf('status', 500),
+          request,
+          appliedRecoveries: [{ strategy: 'fallback_model', action: 'fb1' }],
+        }),
+      );
+      expect(advanced?.action).toBe('fb2');
+      expect(advanced?.reuse?.key).toBe(first?.reuse?.key);
+      memory.record(request, advanced!);
+
+      expect(
+        memory.read(request).map((seeded) => seeded.rewrite!(request).model.spec.name),
+      ).toEqual(['fb2']);
+
+      vi.setSystemTime(new Date('2026-01-01T00:15:00Z'));
+      expect(memory.read(request)).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('U17: the fallback strategy maps to a coded user-visible warning', async () => {
+    const mod = await import('#/session/fallback/recovery');
+    expect(mod.FALLBACK_MODEL_STRATEGY).toBe('fallback_model');
+    expect(mod.FALLBACK_MODEL_WARNING_CODE).toBe('fallback-model');
   });
 });

@@ -56,6 +56,7 @@ import {
 import { AgentErrorEvent } from '#/agent/mcp/mcpEvents';
 import { WarningIssued } from '#/agent/profile/profileOps';
 import { API_KEY_ROTATION_STRATEGY } from '#human/credentials/keyRotationRecovery';
+import { FALLBACK_MODEL_STRATEGY, FALLBACK_MODEL_WARNING_CODE } from '#/session/fallback/recovery';
 import { TurnEnded, TurnPrompt, type TurnReplyModel } from './turnOps';
 import type { ISessionRequestAttributionService } from '#/session/requestAttribution/requestAttribution';
 import { ErrorCodes, Error2, isError2, toKimiErrorPayload } from '#/errors';
@@ -82,6 +83,7 @@ const MAX_STEP_SIGNAL_LISTENERS = 64;
 
 const RECOVERY_WARNING_CODES: Partial<Record<string, string>> = {
   [API_KEY_ROTATION_STRATEGY]: 'api-key-rotation',
+  [FALLBACK_MODEL_STRATEGY]: FALLBACK_MODEL_WARNING_CODE,
 };
 
 interface CoreStepState {
