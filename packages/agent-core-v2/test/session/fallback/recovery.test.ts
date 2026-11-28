@@ -268,8 +268,6 @@ describe('createFallbackModelRecovery', () => {
 });
 
 describe('createFallbackModelRecovery server-side faults (US5)', () => {
-  const RESERVE_MS = 10 * 60 * 1000;
-
   it('U11: proposes for 5xx status errors like [provider.api_error] fetch failed', async () => {
     for (const statusCode of [500, 502, 503, 504]) {
       const d = deps({ fallback: { model: 'fb1' } });
