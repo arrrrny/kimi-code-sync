@@ -9,8 +9,11 @@ export const substituteModelFlag: FlagDefinitionInput = {
   description:
     'When the primary model hits a provider rate limit (e.g. 429 from account quota), automatically switch to a configured substitute model and continue until the primary recovers.',
   env: SUBSTITUTE_MODEL_FLAG_ENV,
-  default: false,
-  surface: 'core',
+  stages: {
+    tui: 'experimental',
+    desktop: 'experimental',
+    web: 'experimental',
+  },
 };
 
 registerFlagDefinition(substituteModelFlag);

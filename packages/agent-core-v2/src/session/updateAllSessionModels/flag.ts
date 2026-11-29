@@ -9,8 +9,11 @@ export const updateAllSessionModelsFlag: FlagDefinitionInput = {
   description:
     'Expose the /update-all-session-models command: switch the working model of every active session at once (with confirmation) and update the new-session default.',
   env: UPDATE_ALL_SESSION_MODELS_FLAG_ENV,
-  default: false,
-  surface: 'core',
+  stages: {
+    tui: 'experimental',
+    desktop: 'experimental',
+    web: 'experimental',
+  },
 };
 
 registerFlagDefinition(updateAllSessionModelsFlag);

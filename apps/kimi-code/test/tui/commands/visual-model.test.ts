@@ -97,7 +97,7 @@ describe('handleVisualModelCommand', () => {
     });
     expect(host.harness.setConfig).toHaveBeenCalledWith({
       visualModel: { model: 'vision' },
-      experimental: { 'visual-model': true },
+      experimental: { cli: { 'visual-model': true } },
     });
     expect(host.showError).not.toHaveBeenCalled();
   });
