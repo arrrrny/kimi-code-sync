@@ -10,8 +10,11 @@ export const visualModelFlag: FlagDefinitionInput = {
   description:
     'Let image / screenshot / video inspection tasks use a separately configured visual model by default, so a text-only coding model can still drive visual work via a vision-capable companion model.',
   env: VISUAL_MODEL_FLAG_ENV,
-  default: false,
-  surface: 'core',
+  stages: {
+    tui: 'experimental',
+    desktop: 'experimental',
+    web: 'experimental',
+  },
 };
 
 registerFlagDefinition(visualModelFlag);

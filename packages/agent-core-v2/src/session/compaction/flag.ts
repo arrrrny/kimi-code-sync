@@ -9,8 +9,11 @@ export const compactionModelFlag: FlagDefinitionInput = {
   description:
     'Let context compaction use a separately configured model by default, so a less capable or more expensive conversation model can offload summarization to a dedicated compaction model.',
   env: COMPACTION_MODEL_FLAG_ENV,
-  default: false,
-  surface: 'core',
+  stages: {
+    tui: 'experimental',
+    desktop: 'experimental',
+    web: 'experimental',
+  },
 };
 
 registerFlagDefinition(compactionModelFlag);
