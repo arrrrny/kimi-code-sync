@@ -788,7 +788,7 @@ async function performVisualModelSave(host: SlashCommandHost, alias: string): Pr
   try {
     await host.harness.setConfig({
       visualModel: { model: alias },
-      experimental: { 'visual-model': true },
+      experimental: { cli: { 'visual-model': true } },
     });
   } catch (error) {
     host.showError(`Failed to save visual model: ${formatErrorMessage(error)}`);
@@ -863,7 +863,7 @@ async function performSqueezeModelSave(host: SlashCommandHost, alias: string): P
   try {
     await host.harness.setConfig({
       compactionModel: { model: alias },
-      experimental: { 'compaction-model': true },
+      experimental: { cli: { 'compaction-model': true } },
     });
   } catch (error) {
     host.showError(`Failed to save squeeze model: ${formatErrorMessage(error)}`);
@@ -883,7 +883,7 @@ async function performSqueezeModelSecondarySave(
   try {
     await host.harness.setConfig({
       compactionModel: { secondaryModel: alias },
-      experimental: { 'compaction-model': true },
+      experimental: { cli: { 'compaction-model': true } },
     });
   } catch (error) {
     host.showError(`Failed to save secondary squeeze model: ${formatErrorMessage(error)}`);
@@ -981,7 +981,7 @@ async function performFallbackModelSave(host: SlashCommandHost, alias: string): 
   try {
     await host.harness.setConfig({
       fallbackModel: { model: alias },
-      experimental: { 'fallback-model': true },
+      experimental: { cli: { 'fallback-model': true } },
     });
   } catch (error) {
     host.showError(`Failed to save fallback model: ${formatErrorMessage(error)}`);
@@ -1001,7 +1001,7 @@ async function performFallbackModelSecondarySave(
   try {
     await host.harness.setConfig({
       fallbackModel: { secondaryModel: alias },
-      experimental: { 'fallback-model': true },
+      experimental: { cli: { 'fallback-model': true } },
     });
   } catch (error) {
     host.showError(`Failed to save secondary fallback model: ${formatErrorMessage(error)}`);

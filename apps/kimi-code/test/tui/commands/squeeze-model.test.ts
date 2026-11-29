@@ -117,7 +117,7 @@ describe('handleSqueezeModelCommand', () => {
     });
     expect(host.harness.setConfig).toHaveBeenCalledWith({
       compactionModel: { model: 'k2' },
-      experimental: { 'compaction-model': true },
+      experimental: { cli: { 'compaction-model': true } },
     });
     expect(host.showError).not.toHaveBeenCalled();
   });
@@ -196,7 +196,7 @@ describe('handleSqueezeModelSecondaryCommand', () => {
     });
     expect(host.harness.setConfig).toHaveBeenCalledWith({
       compactionModel: { secondaryModel: 'cheap' },
-      experimental: { 'compaction-model': true },
+      experimental: { cli: { 'compaction-model': true } },
     });
     expect(host.showError).not.toHaveBeenCalled();
   });

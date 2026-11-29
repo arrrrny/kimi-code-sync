@@ -103,7 +103,7 @@ describe('handleFallbackModelCommand', () => {
     });
     expect(host.harness.setConfig).toHaveBeenCalledWith({
       fallbackModel: { model: 'k2' },
-      experimental: { 'fallback-model': true },
+      experimental: { cli: { 'fallback-model': true } },
     });
     expect(host.showError).not.toHaveBeenCalled();
   });
@@ -155,7 +155,7 @@ describe('handleFallbackModelSecondaryCommand', () => {
     });
     expect(host.harness.setConfig).toHaveBeenCalledWith({
       fallbackModel: { secondaryModel: 'cheap' },
-      experimental: { 'fallback-model': true },
+      experimental: { cli: { 'fallback-model': true } },
     });
     expect(host.showError).not.toHaveBeenCalled();
   });
