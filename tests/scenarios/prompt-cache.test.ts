@@ -47,6 +47,7 @@ const PROFILES: readonly Profile[] = [
         KIMI_CODE_EXPERIMENTAL_SIDEBAR_MULTI_TAB: '1',
         KIMI_CODE_EXPERIMENTAL_WAIT_FOR: '1',
         KIMI_CODE_EXPERIMENTAL_TOWER: '1',
+        KIMI_CODE_EXPERIMENTAL_COMPACTION_HANDOFF: '1',
       },
     },
     roleMetadata: true,
