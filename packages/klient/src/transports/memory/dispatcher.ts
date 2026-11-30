@@ -279,7 +279,7 @@ function agentProfileServiceView(agent: IAgentScopeHandle): Record<string, unkno
     },
     getSessionModelOverride: (kind: string) =>
       profile.getSessionModelOverride(
-        kind as Parameters<IAgentProfileService['setSessionModelOverride']>[0],
+        kind as Parameters<IAgentProfileService['getSessionModelOverride']>[0],
       ),
     getAllSessionModelOverrides: () => profile.getAllSessionModelOverrides(),
   };

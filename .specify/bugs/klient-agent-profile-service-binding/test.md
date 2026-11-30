@@ -54,12 +54,17 @@ That is the pre-correction `getSessionModelOverride` view mapping returning
   unknown alias. The method's routing is unchanged by this fix (it was already
   reachable through the loop service), so the gap is in coverage breadth, not in
   the changed path.
-- The full-suite run was executed once, before the last two source corrections;
-  only the targeted cases were re-run afterwards. A full re-run is planned as a
-  final gate before the PR is considered ready.
+- The full-suite run was executed once, before the last source corrections;
+  only the targeted cases were re-run afterwards. That one run is the only
+  whole-suite evidence and is reported above exactly as it came out
+  (149 passed, 11 skipped, 3 failed); it is not a green on the final head. The
+  full re-run is deliberately left to the merge gate (forklift#1184: the fixes
+  round tests in slices), so this document does not claim a suite-level pass.
 - The live-server (kap-server) path was not exercised here; it resolves
   `agentProfileService` by name to `IAgentProfileService` and was never part of
-  the reported failure.
+  the reported failure. Its `null`-clear hazard is closed at the engine
+  boundary (`setSessionModelOverride` treats `null` as a clear), not by a live
+  test.
 
 ## Recommendation
 
