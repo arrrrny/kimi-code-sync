@@ -19,6 +19,7 @@ import {
 } from '@moonshot-ai/agent-core-v2/human/interaction/interaction';
 import { interactions } from '@moonshot-ai/agent-core-v2/human/interaction/facade';
 import { IAgentLoopService, type LoopNotifyMessage, type PromptPayload } from '@moonshot-ai/agent-core-v2/agent/loop/loop';
+import { IAgentProfileService } from '@moonshot-ai/agent-core-v2/agent/profile/profile';
 import type { LlmRequestContent, LlmRequestModel, LlmRequestProfile } from '@moonshot-ai/core/llm/request';
 import type { InitializedLlmRequestPart } from '@moonshot-ai/core/llm/requester';
 import { streamLlmRequest } from '@moonshot-ai/core/llm/stream';
@@ -260,6 +261,30 @@ function agentLoopServiceView(agent: IAgentScopeHandle): Record<string, unknown>
   };
 }
 
+function agentProfileServiceView(agent: IAgentScopeHandle): Record<string, unknown> {
+  const loop = agent.accessor.get(IAgentLoopService);
+  const profile = agent.accessor.get(IAgentProfileService);
+  return {
+    getModel: () => loop.getModel(),
+    setModel: (model: string) => loop.setModel(model),
+    setThinking: (level: string) => {
+      loop.setThinking(level);
+    },
+    getEffectiveThinkingLevel: () => loop.getEffectiveThinkingLevel(),
+    setSessionModelOverride: (kind: string, alias: string | null) => {
+      profile.setSessionModelOverride(
+        kind as Parameters<IAgentProfileService['setSessionModelOverride']>[0],
+        alias ?? undefined,
+      );
+    },
+    getSessionModelOverride: (kind: string) =>
+      profile.getSessionModelOverride(
+        kind as Parameters<IAgentProfileService['setSessionModelOverride']>[0],
+      ),
+    getAllSessionModelOverrides: () => profile.getAllSessionModelOverrides(),
+  };
+}
+
 export interface MemoryDispatcher {
   call(scope: ScopeRef, service: string, method: string, args: unknown[]): Promise<unknown>;
   stream(scope: ScopeRef, service: string, method: string, args: unknown[]): AsyncIterable<unknown>;
@@ -390,6 +415,12 @@ export function createMemoryDispatcher(root: ScopeLike): MemoryDispatcher {
         throw new RPCError(REQUEST_INVALID, `service not available in ${resolved.kind} scope: ${service}`);
       }
       return agentLoopServiceView(resolved.like as IAgentScopeHandle);
+    }
+    if (service === 'agentProfileService') {
+      if (resolved.kind !== 'agent') {
+        throw new RPCError(REQUEST_INVALID, `service not available in ${resolved.kind} scope: ${service}`);
+      }
+      return agentProfileServiceView(resolved.like as IAgentScopeHandle);
     }
     const routedService = providerCatalogRoutes[service] === undefined ? service : 'providerCatalog';
     const token = serviceTokens[routedService];

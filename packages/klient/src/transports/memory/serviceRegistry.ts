@@ -64,7 +64,6 @@ export const serviceTokens: Readonly<Record<string, ServiceIdentifier<unknown>>>
   sessionActivityView: ISessionActivityView,
   sessionPromptPredictionService: ISessionPromptPredictionService,
   agentShellCommandService: IAgentShellCommandService,
-  agentProfileService: IAgentLoopService,
   agentUsageService: ISessionUsageService,
   agentPlanService: IAgentPlanService,
   agentTaskService: IAgentTaskService,
