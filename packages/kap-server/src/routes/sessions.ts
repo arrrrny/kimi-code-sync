@@ -150,6 +150,7 @@ const sessionActionRequestSchema = z.preprocess(
     metadata: z.record(z.string(), z.unknown()).optional(),
     turn_index: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
     instruction: z.string().optional(),
+    withHandoff: z.boolean().optional(),
     turn_id: z.string().min(1).optional(),
     agent_id: z.string().min(1).optional(),
     include_background: z.boolean().optional(),
