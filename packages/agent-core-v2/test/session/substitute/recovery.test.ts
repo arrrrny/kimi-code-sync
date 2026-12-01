@@ -1,5 +1,5 @@
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { LlmRecoveryContext } from '@moonshot-ai/core/llm/policy/recovery';
 import type { LlmErrorMessage } from '@moonshot-ai/core/llm/response';
