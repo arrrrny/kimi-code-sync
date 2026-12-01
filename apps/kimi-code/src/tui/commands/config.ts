@@ -162,7 +162,7 @@ export async function handlePlanCommand(host: SlashCommandHost, args: string): P
 async function applyPlanMode(host: SlashCommandHost, session: Session, enabled: boolean): Promise<void> {
   try {
     await session.setPlanMode(enabled);
-    host.setAppState({ planMode: enabled });
+    host.setAppState(enabled ? { planMode: true, towerMode: false } : { planMode: false });
     if (enabled) {
       const plan = await session.getPlan().catch(() => null);
       host.showNotice(
@@ -1334,6 +1334,7 @@ export async function showModelPicker(host: SlashCommandHost, selectedValue: str
   let picker: TabbedModelSelectorComponent | undefined;
   picker = new TabbedModelSelectorComponent({
     models,
+    providers: host.state.appState.availableProviders,
     currentValue: host.state.appState.model,
     selectedValue,
     currentThinkingEffort: host.state.appState.thinkingEffort,
@@ -1624,6 +1625,7 @@ function showSecondaryModelPicker(
   host.mountEditorReplacement(
     new TabbedModelSelectorComponent({
       models,
+      providers: host.state.appState.availableProviders,
       currentValue,
       selectedValue,
       currentThinkingEffort: 'off',
@@ -1788,7 +1790,10 @@ export async function applyExperimentalFeatureChanges(
 
   try {
     await host.harness.setConfig({ experimental: { cli: experimentalBucket } });
-    const features = await host.harness.getExperimentalFeatures();
+    const [features, betaState] = await Promise.all([
+      host.harness.getExperimentalFeatures(),
+      host.harness.getExperimentalBetaState?.(),
+    ]);
     setExperimentalFeatures(features);
     host.refreshSlashCommandAutocomplete();
     host.restoreEditor();
@@ -1842,8 +1847,14 @@ export async function applyExperimentalFeatureChanges(
       }
     }
 
+    const betaChange = changes.find((change) => change.id === BETA_MASTER_CONFIG_KEY);
     host.track('experimental_features_apply', {
       changed: changes.length,
+      changed_keys: changes
+        .map((change) => change.id)
+        .toSorted()
+        .join(','),
+      beta_enabled: betaState?.enabled ?? betaChange?.enabled ?? false,
       flags: features
         .filter((feature) => feature.stage !== 'ga' && feature.enabled)
         .map((feature) => feature.id)
