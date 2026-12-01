@@ -35,12 +35,12 @@ interface ResolvedKey {
   readonly entry: ProviderApiKey;
 }
 
-function keyEntries(config: ProviderConfig | undefined): Array<[string, ProviderApiKey]> {
+export function keyEntries(config: ProviderConfig | undefined): Array<[string, ProviderApiKey]> {
   if (config?.apiKeys === undefined) return [];
   return Object.entries(config.apiKeys);
 }
 
-function resolveActiveKey(config: ProviderConfig | undefined): ResolvedKey | undefined {
+export function resolveActiveKey(config: ProviderConfig | undefined): ResolvedKey | undefined {
   const entries = keyEntries(config);
   if (entries.length === 0) return undefined;
   const activeId = config?.activeApiKeyId;
@@ -125,12 +125,35 @@ function rotationFor(
   providers: IProviderCatalogService,
   providerName: string,
 ): LlmKeyRotationController | undefined {
-  if (providerName.startsWith(MANAGED_PROVIDER_PREFIX)) return undefined;
+  const eligibility = rotationEligibility(providers, providerName);
+  return eligibility.eligible ? eligibility.controller : undefined;
+}
+
+export type KeyRotationUnavailableReason =
+  | 'rotate-keys-off'
+  | 'single-key'
+  | 'managed-provider'
+  | 'oauth-provider'
+  | 'unknown-provider'
+  | 'no-active-key';
+
+export type KeyRotationEligibility =
+  | { readonly eligible: true; readonly controller: LlmKeyRotationController }
+  | { readonly eligible: false; readonly reason: KeyRotationUnavailableReason };
+
+export function rotationEligibility(
+  providers: IProviderCatalogService,
+  providerName: string,
+): KeyRotationEligibility {
+  if (providerName.startsWith(MANAGED_PROVIDER_PREFIX)) {
+    return { eligible: false, reason: 'managed-provider' };
+  }
   const config = providers.getProviderConfig(providerName);
-  if (config === undefined || config.oauth !== undefined) return undefined;
-  if (config.rotateKeys !== true) return undefined;
-  if (keyEntries(config).length < 2) return undefined;
-  return new ApiKeyRotationController(providers, providerName);
+  if (config === undefined) return { eligible: false, reason: 'unknown-provider' };
+  if (config.oauth !== undefined) return { eligible: false, reason: 'oauth-provider' };
+  if (config.rotateKeys !== true) return { eligible: false, reason: 'rotate-keys-off' };
+  if (keyEntries(config).length < 2) return { eligible: false, reason: 'single-key' };
+  return { eligible: true, controller: new ApiKeyRotationController(providers, providerName) };
 }
 
 export function createKeyedCredentialProvider(args: {

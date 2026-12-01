@@ -26,6 +26,7 @@ import { IBootstrapService } from '#/app/bootstrap/bootstrap';
 import { credentialRecovery } from '@moonshot-ai/core/llm/policy/credentials';
 import { keyRotationRecovery } from '#human/credentials/keyRotationRecovery';
 import { createFallbackModelRecovery } from '#/session/fallback/recovery';
+import { createSubstituteModelRecovery } from '#/session/substitute/recovery';
 import { IFlagService } from '#/app/flag/flag';
 import { IAgentToolExecutorService } from '#/agent/toolExecutor/toolExecutor';
 import { agentTaskInfo } from '#/agent/task/handler';
@@ -608,7 +609,7 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     initialTools?: readonly Tool[],
   ): Promise<void> {
     if (this.initialized) return;
-    let lease = this.runGate.tryAcquire();
+    const lease = this.runGate.tryAcquire();
     try {
       await this.wire.drainPersisted().catch(() => undefined);
       const snapshot = this.journal.snapshot();
@@ -635,6 +636,12 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
       }
       const taskHistory = this.instantiation.invokeFunction((accessor) => accessor.get(IAgentTaskHistoryService));
       await taskHistory.reconcile();
+      if (lease === undefined) {
+        this.createLoopFromSnapshot(snapshot, tools, [], seededMessages);
+        if (initialTools !== undefined) this.journal.settleTools(tools);
+        await this.taskReconciliation;
+        return;
+      }
       const completions = await restoreTaskCompletions({
         wire: this.wire,
         agentId: this.scopeContext.agentId,
@@ -646,8 +653,6 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
         ],
         isLive: (taskId) => this.toolExecutor.handler(taskId)?.snapshot().status === 'running',
       });
-      const pendingWork = (snapshot.input.inbox?.normal?.length ?? 0) + (snapshot.input.inbox?.notify?.length ?? 0);
-      if (lease === undefined && (completions.length > 0 || pendingWork > 0)) lease = this.runGate.acquire();
       this.createLoopFromSnapshot(snapshot, tools, completions, seededMessages);
       if (initialTools !== undefined) this.journal.settleTools(tools);
       await this.taskReconciliation;
@@ -704,7 +709,14 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     loop.policy.addRecovery(createFallbackModelRecovery({
       config: this.config,
       flags: this.flags,
+      profile: this.profile,
       resolveSwap: (current, alias, thinking) => this.rebuildModelRequest(current, alias, thinking),
+    }));
+    loop.policy.addRecovery(createSubstituteModelRecovery({
+      config: this.config,
+      flags: this.flags,
+      profile: this.profile,
+      resolveSwap: (current, alias) => this.rebuildModelRequest(current, alias, undefined),
     }));
     loop.policy.addRecovery(createStructureRecovery(this.projector));
     loop.policy.addResolver(createToolSelectResolver(this.toolSelect));
