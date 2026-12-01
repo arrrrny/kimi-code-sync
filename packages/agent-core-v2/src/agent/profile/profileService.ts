@@ -472,8 +472,9 @@ export class AgentProfileService extends Disposable implements IAgentProfileServ
 
   getAllSessionModelOverrides(): SessionModelOverrides {
     const present: Partial<Record<SessionModelOverrideKind, string>> = {};
-    for (const [kind, alias] of Object.entries(this.sessionModelOverrides)) {
-      if (alias !== undefined && alias !== null) present[kind as SessionModelOverrideKind] = alias;
+    for (const kind of Object.keys(this.sessionModelOverrides) as SessionModelOverrideKind[]) {
+      const alias: string | null | undefined = this.sessionModelOverrides[kind];
+      if (alias !== undefined && alias !== null) present[kind] = alias;
     }
     return present;
   }
