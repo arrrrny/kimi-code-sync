@@ -16,6 +16,10 @@ import type { Command } from 'commander';
 
 import { createKimiCodeHostIdentity, createKimiCodeUserAgent } from '#/cli/host-identity';
 import { fetchCatalogOrBuiltIn } from '#/utils/catalog-fetch';
+import {
+  registerOpenAiCompatibleProvider,
+  type RegisterOpenAiCompatibleProviderResult,
+} from '#/utils/openai-compatible-provider';
 
 interface WritableLike {
   write(chunk: string): boolean;
@@ -31,6 +35,12 @@ export interface ProviderDeps {
 
 interface AddOptions {
   readonly apiKey?: string;
+}
+
+interface AddCompatibleOptions {
+  readonly baseUrl: string;
+  readonly apiKey?: string;
+  readonly defaultModel?: string;
 }
 
 interface ListOptions {
@@ -102,6 +112,54 @@ export async function handleProviderAdd(
       `provider "${id}" declares credential env var "${envName}" — set api_key_env in config.toml to use it\n`,
     );
   }
+}
+
+export async function handleProviderAddCompatible(
+  deps: ProviderDeps,
+  providerId: string,
+  opts: AddCompatibleOptions,
+): Promise<void> {
+  const apiKey = resolveCompatibleApiKey(opts.apiKey, deps.env);
+  if (apiKey === undefined) {
+    deps.stderr.write(
+      'Missing Bearer token. Pass --api-key <token> or set KIMI_PROVIDER_API_KEY.\n',
+    );
+    deps.exit(1);
+  }
+
+  const harness = deps.getHarness();
+  await harness.ensureConfigFile();
+
+  let result: RegisterOpenAiCompatibleProviderResult;
+  try {
+    result = await registerOpenAiCompatibleProvider(
+      {
+        getConfig: () => harness.getConfig(),
+        setConfig: (patch) => harness.setConfig(patch),
+        removeProvider: (id) => harness.removeProvider(id),
+      },
+      {
+        providerId,
+        baseUrl: opts.baseUrl,
+        apiKey,
+        defaultModel: opts.defaultModel,
+        userAgent: createKimiCodeUserAgent(),
+      },
+    );
+  } catch (error) {
+    deps.stderr.write(`${errorMessage(error)}\n`);
+    deps.exit(1);
+  }
+
+  const count = result.modelIds.length;
+  deps.stdout.write(
+    `Registered "${result.providerId}" (openai-compatible) with ${String(count)} ` +
+      `model${count === 1 ? '' : 's'}:\n`,
+  );
+  for (const id of result.modelIds) {
+    deps.stdout.write(`  - ${result.providerId}/${id}\n`);
+  }
+  deps.stdout.write(`Default model set to ${result.defaultModel}.\n`);
 }
 
 export async function handleProviderRemove(
@@ -408,6 +466,33 @@ export function registerProviderCommand(parent: Command, deps?: Partial<Provider
     });
 
   provider
+    .command('add-compatible <providerId>')
+    .description(
+      'Register an OpenAI-compatible Chat Completions endpoint from a base URL and Bearer token. Models are discovered from <base-url>/models, so no registry (api.json) is required.',
+    )
+    .requiredOption(
+      '--base-url <url>',
+      'Endpoint base URL including the version path, e.g. https://api.example.com/v1.',
+    )
+    .option('--api-key <key>', 'Bearer token for the endpoint. Falls back to KIMI_PROVIDER_API_KEY.')
+    .option('--default-model <modelId>', 'Discovered model id to make the default model.')
+    .action(
+      async (
+        providerId: string,
+        options: { baseUrl: string; apiKey?: string; defaultModel?: string },
+      ) => {
+        const resolved = resolveDeps(deps);
+        await runAction(resolved, () =>
+          handleProviderAddCompatible(resolved, providerId, {
+            baseUrl: options.baseUrl,
+            apiKey: options.apiKey,
+            defaultModel: options.defaultModel,
+          }),
+        );
+      },
+    );
+
+  provider
     .command('remove <providerId>')
     .description('Remove a provider and every model alias that referenced it.')
     .action(async (providerId: string) => {
@@ -503,6 +588,16 @@ function resolveDeps(overrides: Partial<ProviderDeps> = {}): ResolvedProviderDep
 function resolveApiKey(flag: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
   if (typeof flag === 'string' && flag.length > 0) return flag;
   const fromEnv = env['KIMI_REGISTRY_API_KEY'];
+  if (typeof fromEnv === 'string' && fromEnv.length > 0) return fromEnv;
+  return undefined;
+}
+
+function resolveCompatibleApiKey(
+  flag: string | undefined,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  if (typeof flag === 'string' && flag.length > 0) return flag;
+  const fromEnv = env['KIMI_PROVIDER_API_KEY'];
   if (typeof fromEnv === 'string' && fromEnv.length > 0) return fromEnv;
   return undefined;
 }

@@ -47,7 +47,7 @@ export async function fetchOpenAIProviderModels(
     if (!isRecord(raw)) continue;
     const id = raw['id'];
     if (typeof id !== 'string' || id.length === 0) continue;
-    const rawCtx = raw['context_length'] ?? raw['context_window'];
+    const rawCtx = raw['context_length'] ?? raw['context_window'] ?? modalityContextLength(raw);
     const parsedCtx = Number(rawCtx);
     const reportedContextLength =
       Number.isInteger(parsedCtx) && parsedCtx > 0 ? parsedCtx : undefined;
@@ -82,4 +82,20 @@ export async function fetchOpenAIProviderModels(
 function positiveInteger(value: unknown): number | undefined {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function modalityContextLength(raw: Record<string, unknown>): number | undefined {
+  const modalities = raw['input_modalities'];
+  if (!Array.isArray(modalities)) return undefined;
+  let widest: number | undefined;
+  for (const modality of modalities) {
+    if (!isRecord(modality)) continue;
+    const supported = modality['supported_inputs'];
+    if (!isRecord(supported)) continue;
+    const maxContext = supported['max_context_length'];
+    if (!isRecord(maxContext)) continue;
+    const value = positiveInteger(maxContext['value']);
+    if (value !== undefined && (widest === undefined || value > widest)) widest = value;
+  }
+  return widest;
 }

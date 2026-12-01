@@ -240,11 +240,38 @@ export function promptKeyName(
   });
 }
 
-export function promptBaseUrl(host: SlashCommandHost, platformName: string): Promise<string | undefined> {
+export function promptProviderName(host: SlashCommandHost): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const dialog = new ApiKeyInputDialogComponent(
+      'Provider name',
+      [
+        'The name identifies this endpoint in config.toml and prefixes its model ids, e.g. "baidu" for baidu/ernie-5.5-flash-preview.',
+      ],
+      (result: ApiKeyInputResult) => {
+        host.restoreEditor();
+        resolve(result.kind === 'ok' ? result.value.trim() : undefined);
+      },
+      {
+        title: 'Provider Name',
+        mask: false,
+        emptyHint: 'Name cannot be empty.',
+      },
+    );
+    host.mountEditorReplacement(dialog);
+  });
+}
+
+export function promptBaseUrl(
+  host: SlashCommandHost,
+  platformName: string,
+  subtitleLines: readonly string[] = [
+    'The catalog declares no endpoint for this provider — enter its base URL.',
+  ],
+): Promise<string | undefined> {
   return new Promise((resolve) => {
     const dialog = new ApiKeyInputDialogComponent(
       platformName,
-      ['The catalog declares no endpoint for this provider — enter its base URL.'],
+      subtitleLines,
       (result: ApiKeyInputResult) => {
         host.restoreEditor();
         resolve(result.kind === 'ok' ? result.value : undefined);

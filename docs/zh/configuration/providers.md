@@ -34,8 +34,9 @@ Kimi Code CLI 支持同时接入多家模型供应商服务，模型在供应商
 - 按 `p` 设置供应商代理，按 `r` 开关[自动密钥轮换](#多个-api-密钥与自动轮换)（开启时至少需要两个密钥）
 - 在 `[ Add New Platform ]` 行按 Enter 添加新供应商
 
-添加时有两条路径：
+添加时有三条路径：
 
+- **OpenAI 兼容端点**：输入一个名字、端点的 base URL（包含版本路径，例如 `https://api.example.com/v1`）和它的 Bearer token。模型从 `<base-url>/models` 读取，其他什么都不用提供——公开目录没有收录的厂商端点（例如百度千帆）走这条路径。同样的注册也可以非交互地使用 [`kimi provider add-compatible`](../reference/kimi-command.md#kimi-provider-add-compatible-providerid) 完成。
 - **Known third-party provider**：从 [models.dev](https://models.dev/) 拉取模型目录，选供应商 → 输入 API 密钥 → 选默认模型。目录未声明协议类型的供应商（如 xai、openrouter 这类厂商专用 SDK）会按 OpenAI 兼容协议导入并显示 "guessed" 提示；目录没有可用端点时会先弹出 base URL 输入框；Amazon Bedrock / Cohere 等专有协议和无法识别的显式协议会被拒绝导入。已下线（deprecated）和 alpha 状态的模型不会出现在导入列表中。如果公共目录不可达，CLI 会回退到内置目录快照，离线或网络受限环境下也能完成导入
 - **Custom registry (api.json)**：粘贴自定义 registry 地址，私有 registry 再附上 Bearer token，CLI 自动创建 `providers` / `models` 条目。当 registry 条目声明了 `env` 字段（存放 API 密钥的环境变量名）时，CLI 会把它作为提示打印出来——想用就在 `config.toml` 里自己设置 `api_key_env`。绑定永远不会自动发生：registry 既决定变量名、又决定凭证发往的端点，不能由它来选择读取你的哪份密钥。对私有 registry，Bearer token 本身仍会存为 `source.apiKey`，供刷新时重新拉取。后续启动时，同一个 registry 地址下的供应商会一起刷新，因此上游新增、删除供应商以及模型元数据变化都会同步。
 
