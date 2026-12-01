@@ -2823,6 +2823,37 @@ describe('server-v2 /api/v1/sessions', () => {
     }
   });
 
+  it('forwards withHandoff to begin() when :compact is requested with the handoff flag', async () => {
+    const created = await postJson<SessionWire>('/api/v1/sessions', {
+      metadata: { cwd: home as string },
+    });
+    const id = created.body.data.id;
+    const session = getLiveSessionById((server as RunningServer).core.accessor, id);
+    if (session === undefined) throw new Error('expected live session');
+    await session.accessor
+      .get(IAgentLifecycleService)
+      .create({ agentId: MAIN_AGENT_ID });
+    const agent = session.accessor.get(IAgentLifecycleService).handleOf(MAIN_AGENT_ID)!;
+    const begin = vi
+      .spyOn(agent.accessor.get(IAgentFullCompactionService), 'begin')
+      .mockReturnValue(true);
+
+    try {
+      const response = await postJson<null>(`/api/v1/sessions/${id}:compact`, {
+        instruction: 'keep the plan',
+        withHandoff: true,
+      });
+      expect(response.body.code).toBe(0);
+      expect(begin).toHaveBeenCalledWith({
+        source: 'manual',
+        instruction: 'keep the plan',
+        withHandoff: true,
+      });
+    } finally {
+      begin.mockRestore();
+    }
+  });
+
   it('forks using restored live turn ids and rejects an incompatible source', async () => {
     const steeredParent = await postJson<SessionWire>('/api/v1/sessions', { metadata: { cwd: home } });
     const steeredParentId = steeredParent.body.data.id;

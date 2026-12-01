@@ -297,6 +297,7 @@ export interface QueuedCompactCommand extends QueuedEntryBase {
   readonly mode: 'compact';
   readonly agentId?: string;
   readonly compactInstruction?: string;
+  readonly compactWithHandoff?: boolean;
   readonly compactRetries?: number;
   readonly queuedAfterAutoSerial?: number;
 }

@@ -2495,6 +2495,250 @@ describe('FullCompaction', () => {
     }
   });
 
+  it('produces a handoff document for an explicit manual compaction with the flag off', async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'kimi-handoff-manual-home-'));
+    try {
+      const records: TelemetryRecord[] = [];
+      const ctx = testAgent(homeDirServices(homeDir), { telemetry: recordingTelemetry(records) });
+      ctx.configure({
+        provider: CATALOGUED_PROVIDER,
+        modelCapabilities: CATALOGUED_MODEL_CAPABILITIES,
+      });
+      ctx.appendExchange(1, 'old user one', 'old assistant one', 20);
+      const completed = ctx.once('compaction.completed');
+      ctx.mockNextResponse({ type: 'text', text: 'Manual summary.' });
+      ctx.mockNextResponse({ type: 'text', text: '# Handoff\n\n## Session Gist\n\nManual gist.' });
+
+      await ctx.restorePersisted();
+      ctx.context.flushReminders();
+      ctx.get(IAgentFullCompactionService).begin({
+        source: 'manual',
+        instruction: undefined,
+        withHandoff: true,
+      });
+      await completed;
+      await ctx.wire.flush();
+
+      expect(ctx.llmCalls).toHaveLength(2);
+      const handoffDir = findHandoffDir(homeDir);
+      expect(handoffDir).toBeDefined();
+      const files = readdirSync(handoffDir!);
+      expect(files).toHaveLength(1);
+      const document = readFileSync(join(handoffDir!, files[0]!), 'utf-8');
+      expect(document).toContain('Manual gist.');
+      const events = ctx.newEvents() as readonly { event?: string; args?: unknown }[];
+      const applyRecord = events.find((entry) => entry.event === 'context.apply_compaction');
+      const path = (applyRecord!.args as Record<string, unknown>)['handoffPath'] as string;
+      expect(path).toMatch(/handoff\/.+\.md$/);
+      const contextSummary = (applyRecord!.args as Record<string, unknown>)['contextSummary'] as string;
+      expect(contextSummary).toContain('Manual summary.');
+      expect(contextSummary).toContain(path);
+      expect(
+        records.find((record) => record.event === 'compaction_finished')?.properties,
+      ).toMatchObject({ handoff_generated: true, source: 'manual' });
+      await ctx.expectResumeMatches();
+    } finally {
+      rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
+  it('renders the same handoff instruction and naming scheme as the auto path', async () => {
+    vi.stubEnv('KIMI_CODE_EXPERIMENTAL_COMPACTION_HANDOFF', '1');
+    const autoHome = mkdtempSync(join(tmpdir(), 'kimi-handoff-matrix-auto-'));
+    const manualHome = mkdtempSync(join(tmpdir(), 'kimi-handoff-matrix-manual-'));
+    try {
+      const autoCtx = testAgent(homeDirServices(autoHome));
+      autoCtx.configure({
+        provider: CATALOGUED_PROVIDER,
+        modelCapabilities: CATALOGUED_MODEL_CAPABILITIES,
+      });
+      autoCtx.appendExchange(1, 'old user one', 'old assistant one', 20);
+      const autoCompleted = autoCtx.once('compaction.completed');
+      autoCtx.mockNextResponse({ type: 'text', text: 'Auto summary.' });
+      autoCtx.mockNextResponse({ type: 'text', text: '# Handoff\n\n## Session Gist\n\nAuto gist.' });
+      await autoCtx.restorePersisted();
+      autoCtx.context.flushReminders();
+      autoCtx.get(IAgentFullCompactionService).begin({ source: 'auto', instruction: undefined });
+      await autoCompleted;
+      await autoCtx.wire.flush();
+
+      const manualCtx = testAgent(homeDirServices(manualHome));
+      manualCtx.configure({
+        provider: CATALOGUED_PROVIDER,
+        modelCapabilities: CATALOGUED_MODEL_CAPABILITIES,
+      });
+      manualCtx.appendExchange(1, 'old user one', 'old assistant one', 20);
+      const manualCompleted = manualCtx.once('compaction.completed');
+      manualCtx.mockNextResponse({ type: 'text', text: 'Manual summary.' });
+      manualCtx.mockNextResponse({ type: 'text', text: '# Handoff\n\n## Session Gist\n\nManual gist.' });
+      await manualCtx.restorePersisted();
+      manualCtx.context.flushReminders();
+      manualCtx.get(IAgentFullCompactionService).begin({
+        source: 'manual',
+        instruction: undefined,
+        withHandoff: true,
+      });
+      await manualCompleted;
+      await manualCtx.wire.flush();
+
+      const autoInstruction = messageText(autoCtx.llmCalls[1]!.history.at(-1));
+      const manualInstruction = messageText(manualCtx.llmCalls[1]!.history.at(-1));
+      expect(manualInstruction).toBe(autoInstruction);
+
+      const autoDir = findHandoffDir(autoHome);
+      const manualDir = findHandoffDir(manualHome);
+      expect(autoDir).toBeDefined();
+      expect(manualDir).toBeDefined();
+      const autoFiles = readdirSync(autoDir!);
+      const manualFiles = readdirSync(manualDir!);
+      expect(autoFiles).toHaveLength(1);
+      expect(manualFiles).toHaveLength(1);
+      expect(manualFiles[0]).toMatch(/-\d+\.md$/);
+      expect(manualFiles[0]!.replace(/^.*-/, '')).toBe(autoFiles[0]!.replace(/^.*-/, ''));
+    } finally {
+      rmSync(autoHome, { recursive: true, force: true });
+      rmSync(manualHome, { recursive: true, force: true });
+    }
+  });
+
+  it('chains a manual-with-handoff document onto an earlier auto handoff', async () => {
+    vi.stubEnv('KIMI_CODE_EXPERIMENTAL_COMPACTION_HANDOFF', '1');
+    const homeDir = mkdtempSync(join(tmpdir(), 'kimi-handoff-mixed-home-'));
+    try {
+      const ctx = testAgent(homeDirServices(homeDir));
+      ctx.configure({
+        provider: CATALOGUED_PROVIDER,
+        modelCapabilities: CATALOGUED_MODEL_CAPABILITIES,
+      });
+      ctx.appendExchange(1, 'original goal: ship the exporter', 'starting the exporter work', 20);
+      const firstCompleted = ctx.once('compaction.completed');
+      ctx.mockNextResponse({ type: 'text', text: 'First summary.' });
+      ctx.mockNextResponse({ type: 'text', text: '# Handoff\n\n## Session Gist\n\nFirst handoff gist.' });
+      await ctx.restorePersisted();
+      ctx.context.flushReminders();
+      ctx.get(IAgentFullCompactionService).begin({ source: 'auto', instruction: undefined });
+      await firstCompleted;
+
+      const dir = findHandoffDir(homeDir);
+      const firstPath = join(dir!, readdirSync(dir!)[0]!);
+
+      const secondCompleted = ctx.once('compaction.completed');
+      ctx.mockNextResponse({ type: 'text', text: 'Second summary.' });
+      ctx.mockNextResponse({ type: 'text', text: '# Handoff\n\n## Session Gist\n\nSecond handoff gist.' });
+      ctx.expectCacheBreak('compaction summary replaces the previous handoff request', { at: 'history' });
+      ctx.get(IAgentFullCompactionService).begin({
+        source: 'manual',
+        instruction: undefined,
+        withHandoff: true,
+      });
+      await secondCompleted;
+      await ctx.wire.flush();
+
+      const files = readdirSync(dir!).toSorted();
+      expect(files).toHaveLength(2);
+      const secondHandoffCall = ctx.llmCalls[3]!;
+      const instruction = messageText(secondHandoffCall.history.at(-1));
+      expect(instruction).toContain(firstPath);
+      expect(readFileSync(join(dir!, files[1]!), 'utf-8')).toContain('Second handoff gist.');
+      await ctx.expectResumeMatches();
+    } finally {
+      rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
+  it('degrades the manual-with-handoff compaction like auto when the handoff request fails', async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'kimi-handoff-manual-fail-home-'));
+    try {
+      const records: TelemetryRecord[] = [];
+      const ctx = testAgent(homeDirServices(homeDir), { telemetry: recordingTelemetry(records) });
+      ctx.configure({
+        provider: CATALOGUED_PROVIDER,
+        modelCapabilities: CATALOGUED_MODEL_CAPABILITIES,
+      });
+      ctx.appendExchange(1, 'old user one', 'old assistant one', 20);
+      const completed = ctx.once('compaction.completed');
+      ctx.mockNextResponse({ type: 'text', text: 'Summary before failed handoff.' });
+      ctx.mockNextProviderResponse({ error: new Error('handoff backend down') });
+
+      await ctx.restorePersisted();
+      ctx.context.flushReminders();
+      ctx.get(IAgentFullCompactionService).begin({
+        source: 'manual',
+        instruction: undefined,
+        withHandoff: true,
+      });
+      await completed;
+      await ctx.wire.flush();
+
+      expect(ctx.llmCalls).toHaveLength(2);
+      expect(findHandoffDir(homeDir)).toBeUndefined();
+      const events = ctx.newEvents() as readonly { event?: string; args?: unknown }[];
+      const applyRecord = events.find((entry) => entry.event === 'context.apply_compaction');
+      expect('handoffPath' in (applyRecord!.args as Record<string, unknown>)).toBe(false);
+      expect((applyRecord!.args as Record<string, unknown>)['contextSummary']).toContain(
+        'Summary before failed handoff.',
+      );
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          event: 'warning',
+          args: expect.objectContaining({ code: 'compaction-handoff-failed' }),
+        }),
+      );
+      expect(
+        records.find((record) => record.event === 'compaction_finished')?.properties,
+      ).toMatchObject({ handoff_generated: false, source: 'manual' });
+      expect(records.find((record) => record.event === 'compaction_failed')).toBeUndefined();
+      await ctx.expectResumeMatches();
+    } finally {
+      rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
+  it('cancels a manual-with-handoff compaction when the history changes during the handoff call', async () => {
+    let callCount = 0;
+    let mutateDuringHandoff: (() => void) | undefined;
+    const generate: GenerateFn = createMockProvider(async () => {
+      callCount += 1;
+      if (callCount === 1) return textResult('Manual summary.');
+      mutateDuringHandoff?.();
+      return textResult('# Handoff\n\n## Session Gist\n\nLate gist.');
+    });
+    const homeDir = mkdtempSync(join(tmpdir(), 'kimi-handoff-manual-recheck-home-'));
+    try {
+      const ctx = testAgent(homeDirServices(homeDir), { generate });
+      ctx.configure({
+        provider: CATALOGUED_PROVIDER,
+        modelCapabilities: CATALOGUED_MODEL_CAPABILITIES,
+      });
+      ctx.appendExchange(1, 'old user one', 'old assistant one', 20);
+      mutateDuringHandoff = () => ctx.appendExchange(2, 'late user', 'late assistant', 20);
+      const cancelled = ctx.once('compaction.cancelled');
+
+      await ctx.restorePersisted();
+      ctx.context.flushReminders();
+      ctx.get(IAgentFullCompactionService).begin({
+        source: 'manual',
+        instruction: undefined,
+        withHandoff: true,
+      });
+      await cancelled;
+      await ctx.wire.flush();
+
+      const events = ctx.newEvents();
+      expect(countEvents(events, 'full_compaction.cancel')).toBe(1);
+      expect(countEvents(events, 'compaction.started')).toBe(1);
+      expect(countEvents(events, 'compaction.completed')).toBe(0);
+      expect(
+        (events as readonly { event?: string }[]).some(
+          (entry) => entry.event === 'context.apply_compaction',
+        ),
+      ).toBe(false);
+      await ctx.expectResumeMatches();
+    } finally {
+      rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
   it('produces a handoff document from the overflow recovery path', async () => {
     vi.stubEnv('KIMI_CODE_EXPERIMENTAL_COMPACTION_HANDOFF', '1');
     const homeDir = mkdtempSync(join(tmpdir(), 'kimi-handoff-overflow-home-'));

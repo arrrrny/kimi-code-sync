@@ -16,6 +16,11 @@ export const ACP_BUILTIN_SLASH_COMMANDS = [
     input: { hint: '<optional custom summarization instructions>' },
   },
   {
+    name: 'compact-with-handoff',
+    description: 'Compact the context, writing a handoff document first',
+    input: { hint: '<optional custom summarization instructions>' },
+  },
+  {
     name: 'rotate',
     description: 'Switch to the next API key for the current provider',
     input: { hint: '[provider]' },
@@ -90,6 +95,15 @@ export async function runBuiltinSlashCommand(
       });
       return started
         ? 'Context compaction started — it runs in the background and the compacted context applies once it finishes.'
+        : 'A context compaction is already running.';
+    }
+    case 'compact-with-handoff': {
+      const started = await deps.agent.compact({
+        instruction: args === '' ? undefined : args,
+        withHandoff: true,
+      });
+      return started
+        ? 'Context compaction started — a handoff document is written first, then the compacted context applies once it finishes.'
         : 'A context compaction is already running.';
     }
     case 'rotate': {

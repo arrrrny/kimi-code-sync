@@ -214,6 +214,7 @@ describe('built-in slash command registry', () => {
       expect.arrayContaining([
         'add-dir',
         'compact',
+        'compact-with-handoff',
         'btw',
         'desktop',
         'editor',

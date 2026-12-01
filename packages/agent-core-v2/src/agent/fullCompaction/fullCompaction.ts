@@ -9,6 +9,7 @@ import type { Hooks } from '#/hooks';
 export interface FullCompactionInput {
   readonly source: CompactionSource;
   readonly instruction?: string;
+  readonly withHandoff?: boolean;
 }
 
 export interface FullCompactionTask {
