@@ -87,7 +87,10 @@ export function resolveSlashCommandInput(options: ResolveSlashCommandInput): Sla
       return {
         kind: 'blocked',
         commandName: parsed.name,
-        reason: command.name === 'compact' && options.isCompacting ? 'compacting' : busyReason,
+        reason:
+          (command.name === 'compact' || command.name === 'compact-with-handoff') && options.isCompacting
+            ? 'compacting'
+            : busyReason,
       };
     }
     return {

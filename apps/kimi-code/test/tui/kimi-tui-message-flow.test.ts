@@ -733,6 +733,28 @@ describe('KimiTUI message flow', () => {
     expect(driver.getCurrentSessionId()).toBe('ses-lazy');
   });
 
+  it('lazily creates the session for /compact-with-handoff (v2 engine)', async () => {
+    const session = makeSession({ id: 'ses-lazy' });
+    const startupInput: KimiTUIStartupInput = {
+      ...makeStartupInput(),
+      cliOptions: { ...makeStartupInput().cliOptions, model: 'k2' },
+    };
+    const { driver, harness } = await makeDriver(session, {}, startupInput);
+
+    expect(harness.createSession).not.toHaveBeenCalled();
+
+    driver.handleUserInput('/compact-with-handoff');
+
+    await vi.waitFor(() => {
+      expect(session.compact).toHaveBeenCalledWith({
+        instruction: undefined,
+        withHandoff: true,
+      });
+    });
+    expect(harness.createSession).toHaveBeenCalledTimes(1);
+    expect(driver.getCurrentSessionId()).toBe('ses-lazy');
+  });
+
   it('passes withHandoff through /compact-with-handoff (v2 engine)', async () => {
     const session = makeSession({ id: 'ses-lazy' });
     const { driver } = await makeDriver(session);

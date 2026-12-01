@@ -181,7 +181,7 @@ async function applyPlanMode(host: SlashCommandHost, session: Session, enabled: 
 export async function handleCompactCommand(
   host: SlashCommandHost,
   args: string,
-  withHandoff = false,
+  options: { withHandoff?: boolean } = {},
 ): Promise<void> {
   const session = host.session;
   if (session === undefined) {
@@ -192,7 +192,7 @@ export async function handleCompactCommand(
   try {
     await session.compact({
       instruction: customInstruction,
-      withHandoff: withHandoff ? true : undefined,
+      withHandoff: options.withHandoff ? true : undefined,
     });
   } catch (error) {
     const message = formatErrorMessage(error);
