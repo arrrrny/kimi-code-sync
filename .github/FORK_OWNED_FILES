@@ -152,6 +152,10 @@ packages/agent-core-v2/test/agent/fullCompaction/handoffDocument.test.ts        
 packages/agent-core-v2/src/agent/fullCompaction/types.ts                              :: handoffPath
 packages/klient/src/contract/agent/events.ts                                           :: handoffPath
 apps/kimi-code/src/tui/components/dialogs/compaction.ts                                :: Handoff saved:
+# /compact-with-handoff exposes the auto-only handoff step on demand (issue #161);
+# the command name in both surfaces is the marker a clean merge must not drop.
+apps/kimi-code/src/tui/commands/registry.ts                                            :: compact-with-handoff
+packages/acp-server/src/builtin-commands.ts                                            :: compact-with-handoff
 
 # --- atomic config section replace (node-sdk + auth-flow refresh host) ---
 # These carry the fork's atomic `replaceConfigSections` RPC and the refresh-host

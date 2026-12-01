@@ -304,6 +304,7 @@ interface FullCompactionBeginPayload {
   source: 'manual' | 'auto';
   model?: string;
   modelDisplay?: string;
+  withHandoff?: boolean;
 }
 
 /**
