@@ -57,10 +57,12 @@ function ctx(args: {
 function deps(options: {
   readonly fallback?: { model?: string; secondaryModel?: string };
   readonly enabled?: boolean;
+  readonly overrides?: { fallback?: string; fallbackSecondary?: string };
   readonly resolve?: (request: LlmRequest, alias: string, thinking?: string) => FallbackModelSwap;
 }): {
   readonly config: IConfigService;
   readonly flags: IFlagService;
+  readonly profile: { getSessionModelOverride(kind: string): string | undefined };
   readonly resolveSwap: (request: LlmRequest, alias: string, thinking?: string) => FallbackModelSwap;
 } {
   const resolveSwap =
@@ -76,7 +78,15 @@ function deps(options: {
       domain === FALLBACK_MODEL_SECTION ? options.fallback : undefined,
   } as unknown as IConfigService;
   const flags = { enabled: () => options.enabled ?? true } as unknown as IFlagService;
-  return { config, flags, resolveSwap };
+  return {
+    config,
+    flags,
+    profile: {
+      getSessionModelOverride: (kind: string) =>
+        (options.overrides as Record<string, string | undefined> | undefined)?.[kind],
+    },
+    resolveSwap,
+  };
 }
 
 function rotationController(keyCount: number): LlmKeyRotationController {
@@ -393,6 +403,67 @@ describe('createFallbackModelRecovery server-side faults (US5)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('U18: a session fallback override reaches the recovery without config or flag', async () => {
+    const d = deps({ fallback: undefined, enabled: false, overrides: { fallback: 'session/fb' } });
+    const recovery = createFallbackModelRecovery(d);
+    const entry = await recovery.propose(
+      ctx({ error: errorOf('provider'), request: makeRequest('primary') }),
+    );
+    expect(entry?.strategy).toBe('fallback_model');
+    expect(entry?.action).toBe('session/fb');
+  });
+
+  it('U19: the session fallback override outranks the configured fallback alias', async () => {
+    const d = deps({ fallback: { model: 'config/fb' }, overrides: { fallback: 'session/fb' } });
+    const recovery = createFallbackModelRecovery(d);
+    const entry = await recovery.propose(
+      ctx({ error: errorOf('provider'), request: makeRequest('primary') }),
+    );
+    expect(entry?.action).toBe('session/fb');
+  });
+
+  it('U20: a session fallbackSecondary override is usable without config', async () => {
+    const d = deps({ fallback: undefined, overrides: { fallbackSecondary: 'session/fb2' } });
+    const recovery = createFallbackModelRecovery(d);
+    const entry = await recovery.propose(
+      ctx({ error: errorOf('provider'), request: makeRequest('primary') }),
+    );
+    expect(entry?.action).toBe('session/fb2');
+  });
+
+  it('U21: the secondary override applies after the primary override is tried', async () => {
+    const d = deps({
+      fallback: undefined,
+      overrides: { fallback: 'session/fb', fallbackSecondary: 'session/fb2' },
+    });
+    const recovery = createFallbackModelRecovery(d);
+    const first = await recovery.propose(
+      ctx({ error: errorOf('provider'), request: makeRequest('primary') }),
+    );
+    expect(first?.action).toBe('session/fb');
+    const second = await recovery.propose(
+      ctx({
+        error: errorOf('provider'),
+        request: makeRequest('primary'),
+        appliedRecoveries: [{ strategy: 'fallback_model', action: 'session/fb' }],
+      }),
+    );
+    expect(second?.action).toBe('session/fb2');
+  });
+
+  it('U22: the fallback override still yields to key rotation while keys remain', async () => {
+    const d = deps({ fallback: undefined, overrides: { fallback: 'session/fb' } });
+    const recovery = createFallbackModelRecovery(d);
+    const entry = await recovery.propose(
+      ctx({
+        error: errorOf('rate_limit', 429),
+        request: makeRequest('primary'),
+        endpoint: endpointWithRotation(rotationController(3)),
+      }),
+    );
+    expect(entry).toBeUndefined();
   });
 
   it('U17: the fallback strategy maps to a coded user-visible warning', async () => {
