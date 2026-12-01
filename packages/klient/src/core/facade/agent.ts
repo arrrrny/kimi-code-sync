@@ -6,6 +6,9 @@ import type { ISessionTokenCountingService } from '@moonshot-ai/agent-core-v2/se
 import type { IAgentPlanService } from '@moonshot-ai/agent-core-v2/features/plan/plan';
 import type { IAgentLoopService } from '@moonshot-ai/agent-core-v2/agent/loop/loop';
 import type { IAgentProfileService } from '@moonshot-ai/agent-core-v2/agent/profile/profile';
+import type { RotateApiKeyResult } from '@moonshot-ai/agent-core-v2/agent/keyRotation/keyRotation';
+
+export type { RotateApiKeyResult };
 import type { IAgentShellCommandService } from '@moonshot-ai/agent-core-v2/agent/shellCommand/shellCommand';
 import type { IAgentSkillService } from '@moonshot-ai/agent-core-v2/features/skill/skillService';
 import type { IAgentTaskService } from '@moonshot-ai/agent-core-v2/agent/task/task';
@@ -112,6 +115,7 @@ export interface AgentFacade {
   getTaskOutput(input: { taskId: string; tail?: number }): Promise<string>;
   getMcpServers(): Promise<readonly McpServerEntry[]>;
   compact(input?: { instruction?: string }): Promise<boolean>;
+  rotateApiKey(input?: { provider?: string }): Promise<RotateApiKeyResult>;
 }
 
 export function createAgentFacade(call: ScopedCaller, scope: ScopeRef): AgentFacade {
@@ -214,5 +218,9 @@ export function createAgentFacade(call: ScopedCaller, scope: ScopeRef): AgentFac
       call(scope, 'agentFullCompactionService', 'begin', [
         { source: 'manual', instruction: input?.instruction },
       ]) as Promise<boolean>,
+    rotateApiKey: (input) =>
+      call(scope, 'agentKeyRotationService', 'rotate', [
+        { provider: input?.provider },
+      ]) as Promise<RotateApiKeyResult>,
   };
 }

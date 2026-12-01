@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { createKeyedCredentialProvider } from '#/provider-catalog/provider/apiKeyRotation';
+import {
+  createKeyedCredentialProvider,
+  rotationEligibility,
+} from '#/provider-catalog/provider/apiKeyRotation';
 import type { ProviderConfig } from '#/provider-catalog/provider/provider';
 import {
   ProviderCatalogService,
@@ -182,5 +185,62 @@ describe('keyed credential provider rotation apply', () => {
       'already-advanced',
     ]);
     expect(providers.getProviderConfig('kilo')?.activeApiKeyId).toBe('key2');
+  });
+});
+
+describe('rotation eligibility reasons', () => {
+  it('reports a controller for an eligible provider', () => {
+    const providers = service({ kilo: THREE_KEYS });
+    const eligibility = rotationEligibility(providers, 'kilo');
+    expect(eligibility.eligible).toBe(true);
+  });
+
+  it('reports unknown-provider when the provider has no config', () => {
+    const providers = service({});
+    expect(rotationEligibility(providers, 'nope')).toEqual({
+      eligible: false,
+      reason: 'unknown-provider',
+    });
+  });
+
+  it('reports managed-provider for a managed provider id', () => {
+    const providers = service({ 'managed:kimi-code': THREE_KEYS });
+    expect(rotationEligibility(providers, 'managed:kimi-code')).toEqual({
+      eligible: false,
+      reason: 'managed-provider',
+    });
+  });
+
+  it('reports oauth-provider for an oauth-backed provider', () => {
+    const providers = service({
+      kilo: { ...THREE_KEYS, oauth: { storage: 'file', key: 'k' } },
+    });
+    expect(rotationEligibility(providers, 'kilo')).toEqual({
+      eligible: false,
+      reason: 'oauth-provider',
+    });
+  });
+
+  it('reports rotate-keys-off when rotateKeys is not true', () => {
+    const providers = service({ kilo: { ...THREE_KEYS, rotateKeys: false } });
+    expect(rotationEligibility(providers, 'kilo')).toEqual({
+      eligible: false,
+      reason: 'rotate-keys-off',
+    });
+  });
+
+  it('reports single-key when only one key is configured', () => {
+    const providers = service({
+      kilo: {
+        type: 'openai',
+        apiKeys: { key1: { key: 'sk-alpha', name: 'work' } },
+        activeApiKeyId: 'key1',
+        rotateKeys: true,
+      },
+    });
+    expect(rotationEligibility(providers, 'kilo')).toEqual({
+      eligible: false,
+      reason: 'single-key',
+    });
   });
 });
