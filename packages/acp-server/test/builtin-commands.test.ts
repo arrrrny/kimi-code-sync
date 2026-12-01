@@ -121,7 +121,7 @@ describe('/compact-with-handoff builtin command', () => {
     const text = await runBuiltinSlashCommand(
       'compact-with-handoff',
       compactDeps(async (input) => {
-        calls.push(input);
+        calls.push(input ?? {});
         return true;
       }),
     );
@@ -135,7 +135,7 @@ describe('/compact-with-handoff builtin command', () => {
     await runBuiltinSlashCommand(
       'compact-with-handoff',
       compactDeps(async (input) => {
-        calls.push(input);
+        calls.push(input ?? {});
         return true;
       }),
       'keep the plan',
