@@ -364,7 +364,6 @@
   },
   "typescript/no-deprecated": {
     "apps/desktop/src/renderer/screenshot/editor.ts": 16,
-    "apps/desktop/tests/main/browser/browser-mcp-registration.test.ts": 2,
     "apps/kimi-code/src/tui/commands/config.ts": 1,
     "apps/kimi-code/src/tui/commands/provider.ts": 2,
     "packages/agent-core-v2/src/agent/tools/os/bash/bash.ts": 1,
