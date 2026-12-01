@@ -84,6 +84,7 @@ export {
   applyManagedApiKeyProviderModels,
   applyManagedKimiCodeLogoutConfig,
   applyManagedKimiCodeConfig,
+  applyOpenAiCompatibleCatalog,
   clearManagedKimiCodeConfig,
   fetchManagedKimiCodeModels,
   kimiCodeEnvBaseUrl,

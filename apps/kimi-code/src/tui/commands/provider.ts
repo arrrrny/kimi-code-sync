@@ -39,9 +39,14 @@ import {
   promptCatalogProviderSelection,
   promptKeyName,
   promptKeyProxyUrl,
+  promptProviderName,
   promptProxyUrl,
 } from './prompts';
 import type { SlashCommandHost } from './dispatch';
+import {
+  registerOpenAiCompatibleProvider,
+  type RegisterOpenAiCompatibleProviderResult,
+} from '#/utils/openai-compatible-provider';
 
 export async function handleProviderCommand(host: SlashCommandHost, rawArgs = ''): Promise<void> {
   const args = rawArgs.trim().split(/\s+/).filter((part) => part.length > 0);
@@ -374,10 +379,77 @@ async function handleProviderAdd(host: SlashCommandHost): Promise<void> {
     await handleCatalogProviderAdd(host);
     return;
   }
+  if (source === 'compatible') {
+    await handleCompatibleEndpointAdd(host);
+    return;
+  }
   const handled = await handleCustomRegistryAddViaDialog(host);
   if (!handled) {
     reopenProviderManager(host);
   }
+}
+
+async function handleCompatibleEndpointAdd(host: SlashCommandHost): Promise<void> {
+  const providerId = await promptProviderName(host);
+  if (providerId === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const baseUrl = await promptBaseUrl(host, providerId, [
+    'Enter the base URL of the OpenAI-compatible Chat Completions endpoint, including the version path, e.g. https://api.example.com/v1. Models are read from <base-url>/models.',
+  ]);
+  if (baseUrl === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const apiKey = await promptApiKey(host, providerId);
+  if (apiKey === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const spinner = host.showProgressSpinner(`Fetching models from ${baseUrl}`);
+  let result: RegisterOpenAiCompatibleProviderResult;
+  try {
+    result = await registerOpenAiCompatibleProvider(
+      {
+        getConfig: () => host.harness.getConfig(),
+        setConfig: (patch) => host.harness.setConfig(patch),
+        removeProvider: (id) => host.harness.removeProvider(id),
+      },
+      { providerId, baseUrl, apiKey, userAgent: createKimiCodeUserAgent() },
+    );
+  } catch (error) {
+    spinner.stop({ ok: false, label: 'Endpoint registration failed.' });
+    host.showError(`Failed to register endpoint: ${formatErrorMessage(error)}`);
+    reopenProviderManager(host);
+    return;
+  }
+  spinner.stop({
+    ok: true,
+    label: `Discovered ${String(result.modelIds.length)} models.`,
+  });
+
+  await host.authFlow.refreshConfigAfterLogin();
+  host.track('connect', { provider: result.providerId, method: 'openai-compatible' });
+  host.showStatus(
+    `Provider added: ${result.providerId} (${String(result.modelIds.length)} models)`,
+  );
+  if (result.defaultModelNote !== undefined) {
+    host.showStatus(result.defaultModelNote);
+  }
+
+  const stateConfig = await host.harness.getConfig();
+  const stateModels = { ...stateConfig.models };
+  mountProviderDefaultModelSelector(
+    host,
+    stateModels,
+    stateConfig.providers,
+    Object.keys(stateModels).find((alias) => alias.startsWith(`${result.providerId}/`)),
+    result.providerId,
+  );
 }
 
 function reopenProviderManager(host: SlashCommandHost): void {
@@ -388,17 +460,20 @@ function reopenProviderManager(host: SlashCommandHost): void {
 
 function promptProviderAddSource(
   host: SlashCommandHost,
-): Promise<'known' | 'custom' | undefined> {
+): Promise<'known' | 'custom' | 'compatible' | undefined> {
   return new Promise((resolve) => {
     const picker = new ChoicePickerComponent({
       title: 'Add provider',
       options: [
         { value: 'known', label: 'Known third-party provider' },
+        { value: 'compatible', label: 'OpenAI-compatible endpoint (base URL + token)' },
         { value: 'custom', label: 'Custom registry (api.json)' },
       ],
       onSelect: (value) => {
         host.restoreEditor();
-        resolve(value === 'known' || value === 'custom' ? value : undefined);
+        resolve(
+          value === 'known' || value === 'custom' || value === 'compatible' ? value : undefined,
+        );
       },
       onCancel: () => {
         host.restoreEditor();
