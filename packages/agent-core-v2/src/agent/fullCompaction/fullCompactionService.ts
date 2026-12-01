@@ -388,7 +388,11 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
 
   begin(input: FullCompactionInput): boolean {
     if (this._compacting) return false;
-    const data: CompactionBeginData = { source: input.source, instruction: input.instruction };
+    const data: CompactionBeginData = {
+      source: input.source,
+      instruction: input.instruction,
+      withHandoff: input.withHandoff,
+    };
     if (data.source === 'manual') {
       this.runGate.begin();
     }
@@ -1005,8 +1009,8 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
         signal,
       );
       if (
-        data.source === 'auto' &&
-        this.flags.enabled(COMPACTION_HANDOFF_FLAG_ID) &&
+        ((data.source === 'auto' && this.flags.enabled(COMPACTION_HANDOFF_FLAG_ID)) ||
+          data.withHandoff === true) &&
         !historySafeToCompact(this.loopService.rawHistory(), originalRaw)
       ) {
         const current = this._compacting;
@@ -1140,7 +1144,10 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
     maxOutputSize: number | undefined,
     signal: AbortSignal,
   ): Promise<{ path: string; footer: string } | undefined> {
-    if (data.source !== 'auto' || !this.flags.enabled(COMPACTION_HANDOFF_FLAG_ID)) {
+    if (data.source === 'auto' && !this.flags.enabled(COMPACTION_HANDOFF_FLAG_ID)) {
+      return undefined;
+    }
+    if (data.withHandoff !== true && data.source !== 'auto') {
       return undefined;
     }
     try {

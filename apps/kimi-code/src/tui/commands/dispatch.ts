@@ -161,7 +161,7 @@ export interface SlashCommandHost {
   sendQueuedMessage(session: Session, item: QueuedMessage): void;
   drainQueueIfIdle(): void;
   completedCompactionSerial: number;
-  enqueueCompactCommand(args: string): boolean;
+  enqueueCompactCommand(args: string, withHandoff?: boolean): boolean;
   enqueueModelSwitch(
     alias: string,
     thinking: ThinkingEffort,
@@ -292,7 +292,7 @@ async function executeSlashCommand(
       return;
     case 'builtin':
       if (intent.enqueue === true) {
-        if (!host.enqueueCompactCommand(intent.args)) {
+        if (!host.enqueueCompactCommand(intent.args, intent.name === 'compact-with-handoff')) {
           host.track('input_command_invalid', { reason: 'duplicate-compact', command: intent.name });
           host.showError('A /compact is already queued.');
           host.restoreInputText(input);
@@ -356,8 +356,12 @@ async function handleBuiltInSlashCommand(
       command !== undefined &&
       resolveSlashCommandAvailability(command, args) === 'idle-only'
     ) {
-      if (name === 'compact' && busyReason === 'streaming' && !host.state.appState.isCompacting) {
-        if (!host.enqueueCompactCommand(args)) {
+      if (
+        (name === 'compact' || name === 'compact-with-handoff') &&
+        busyReason === 'streaming' &&
+        !host.state.appState.isCompacting
+      ) {
+        if (!host.enqueueCompactCommand(args, name === 'compact-with-handoff')) {
           host.showError('A /compact is already queued.');
           if (canRestoreSubmittedInput(host)) host.restoreInputText(input);
         }
@@ -515,6 +519,9 @@ async function handleBuiltInSlashCommand(
       return;
     case 'compact':
       await handleCompactCommand(host, args);
+      return;
+    case 'compact-with-handoff':
+      await handleCompactCommand(host, args, true);
       return;
     case 'compact-threshold':
       await handleCompactThresholdCommand(host, args);

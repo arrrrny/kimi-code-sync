@@ -25,6 +25,7 @@ const fullCompactionBeginSchema = z.object({
   source: z.custom<CompactionSource>(),
   model: z.string().optional(),
   modelDisplay: z.string().optional(),
+  withHandoff: z.boolean().optional(),
 });
 
 export class FullCompactionBegin extends AgentEvent2<

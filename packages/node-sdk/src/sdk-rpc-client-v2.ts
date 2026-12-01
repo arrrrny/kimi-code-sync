@@ -2475,6 +2475,7 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
       agent.accessor.get(IAgentFullCompactionService).begin({
         source: 'manual',
         instruction: input.instruction,
+        withHandoff: input.withHandoff,
       });
     });
   }

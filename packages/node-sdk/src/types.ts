@@ -519,6 +519,7 @@ export interface TestMcpServerOptions {
 
 export interface CompactOptions {
   readonly instruction?: string | undefined;
+  readonly withHandoff?: boolean | undefined;
 }
 
 export interface ReloadSessionOptions {

@@ -17,4 +17,5 @@ export interface CompactionBeginData {
   source: CompactionSource;
   model?: string;
   modelDisplay?: string;
+  withHandoff?: boolean;
 }
