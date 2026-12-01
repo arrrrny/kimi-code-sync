@@ -154,7 +154,7 @@ describe('AgentKeyRotationService rotate', () => {
 
     const [first, second] = await Promise.all([rotate.rotate(), rotate.rotate()]);
 
-    expect([first.outcome, second.outcome].sort()).toEqual(['already-advanced', 'rotated']);
+    expect([first.outcome, second.outcome].toSorted()).toEqual(['already-advanced', 'rotated']);
     expect(providers.getProviderConfig('kilo')?.activeApiKeyId).toBe('key2');
   });
 
