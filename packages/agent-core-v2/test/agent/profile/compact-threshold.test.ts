@@ -469,6 +469,13 @@ describe('AgentProfileService session model overrides', () => {
     expect(svc.getAllSessionModelOverrides()).toEqual({});
   });
 
+  it('treats null as the clear signal the klient contract sends', () => {
+    svc.setSessionModelOverride('visual', 'visual-a');
+    svc.setSessionModelOverride('visual', null);
+    expect(svc.getSessionModelOverride('visual')).toBeUndefined();
+    expect(svc.getAllSessionModelOverrides()).toEqual({});
+  });
+
   it('overrides of different kinds are independent', () => {
     svc.setSessionModelOverride('compaction', 'compact-a');
     svc.setSessionModelOverride('compactionSecondary', 'compact-secondary-a');
