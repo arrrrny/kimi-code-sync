@@ -10,6 +10,7 @@ interface PickerOptions {
   readonly currentValue: string;
   readonly selectedValue?: string;
   readonly onSelect: (selection: { alias: string }) => void;
+  readonly onSessionOnlySelect?: (selection: { alias: string }) => void;
 }
 
 function model(name: string): ModelAlias {
@@ -100,5 +101,13 @@ describe('handleVisualModelCommand', () => {
       experimental: { cli: { 'visual-model': true } },
     });
     expect(host.showError).not.toHaveBeenCalled();
+  });
+
+  it('does not offer a session-only override the engine does not consume', async () => {
+    const { host } = makeHost();
+
+    await handleVisualModelCommand(host, '');
+
+    expect(mountedPicker(host).onSessionOnlySelect).toBeUndefined();
   });
 });
