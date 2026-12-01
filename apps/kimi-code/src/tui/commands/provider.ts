@@ -437,6 +437,9 @@ async function handleCompatibleEndpointAdd(host: SlashCommandHost): Promise<void
   host.showStatus(
     `Provider added: ${result.providerId} (${String(result.modelIds.length)} models)`,
   );
+  if (result.defaultModelNote !== undefined) {
+    host.showStatus(result.defaultModelNote);
+  }
 
   const stateConfig = await host.harness.getConfig();
   const stateModels = { ...stateConfig.models };

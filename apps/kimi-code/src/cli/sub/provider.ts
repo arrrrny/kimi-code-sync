@@ -160,6 +160,9 @@ export async function handleProviderAddCompatible(
     deps.stdout.write(`  - ${result.providerId}/${id}\n`);
   }
   deps.stdout.write(`Default model set to ${result.defaultModel}.\n`);
+  if (result.defaultModelNote !== undefined) {
+    deps.stderr.write(`${result.defaultModelNote}\n`);
+  }
 }
 
 export async function handleProviderRemove(

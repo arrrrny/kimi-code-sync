@@ -200,6 +200,74 @@ describe('registerOpenAiCompatibleProvider', () => {
     expect(config.models?.['baidu/gone']).toBeUndefined();
     expect(config.models?.['baidu/glm-5']).toBeDefined();
     expect(result.defaultModel).toBe('baidu/glm-5');
+    expect(result.defaultModelNote).toContain('baidu/gone');
+    expect(result.defaultModelNote).toContain('baidu/glm-5');
+  });
+
+  it('applies freeModelsOnly at registration, keeping only *free* models', async () => {
+    const host = makeHost({
+      providers: {
+        baidu: {
+          type: 'openai',
+          baseUrl: 'https://old.test/v1',
+          apiKey: 'old',
+          freeModelsOnly: true,
+        },
+      },
+      models: {},
+    });
+
+    const result = await registerOpenAiCompatibleProvider(host, {
+      providerId: 'baidu',
+      baseUrl: BASE_URL,
+      apiKey: 'new-token',
+      fetchImpl: async () =>
+        jsonResponse(
+          modelsPayload([
+            { id: 'glm-5', context_length: 131_072 },
+            { id: 'deepseek-free', context_length: 65_536 },
+          ]),
+        ),
+    });
+
+    expect(result.modelIds).toEqual(['deepseek-free']);
+    const config = host.persisted();
+    expect(config.models?.['baidu/glm-5']).toBeUndefined();
+    expect(config.models?.['baidu/deepseek-free']).toBeDefined();
+    expect(result.defaultModel).toBe('baidu/deepseek-free');
+  });
+
+  it('keeps the previous default when its alias survives re-registration', async () => {
+    const host = makeHost({
+      providers: {
+        baidu: { type: 'openai', baseUrl: 'https://old.test/v1', apiKey: 'old' },
+      },
+      models: {
+        'baidu/glm-5': { provider: 'baidu', model: 'glm-5', maxContextSize: 131_072 },
+        'baidu/ernie-5.5-flash-preview': {
+          provider: 'baidu',
+          model: 'ernie-5.5-flash-preview',
+          maxContextSize: 1_024_000,
+        },
+      },
+      defaultModel: 'baidu/glm-5',
+    });
+
+    const result = await registerOpenAiCompatibleProvider(host, {
+      providerId: 'baidu',
+      baseUrl: BASE_URL,
+      apiKey: 'new-token',
+      fetchImpl: async () =>
+        jsonResponse(
+          modelsPayload([
+            { id: 'ernie-5.5-flash-preview', context_length: 1_024_000 },
+            { id: 'glm-5', context_length: 131_072 },
+          ]),
+        ),
+    });
+
+    expect(result.defaultModel).toBe('baidu/glm-5');
+    expect(result.defaultModelNote).toBeUndefined();
   });
 
   it('refuses a default model the endpoint does not list', async () => {
