@@ -309,6 +309,25 @@ describe('resolveSlashCommandInput', () => {
     });
   });
 
+  it('queues compact and compact-with-handoff while streaming', () => {
+    expect(resolve('/compact', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact',
+      enqueue: true,
+    });
+    expect(resolve('/compact-with-handoff', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact-with-handoff',
+      enqueue: true,
+    });
+    expect(resolve('/compact-with-handoff keep the gotchas', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact-with-handoff',
+      args: 'keep the gotchas',
+      enqueue: true,
+    });
+  });
+
   it('blocks model and session pickers while compacting', () => {
     expect(resolve('/sessions', { isCompacting: true })).toEqual({
       kind: 'blocked',

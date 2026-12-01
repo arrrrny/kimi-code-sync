@@ -108,6 +108,7 @@ export const agentMcpContract = {
 export const fullCompactionInputSchema = z.object({
   source: z.enum(['manual', 'auto']),
   instruction: z.string().optional(),
+  withHandoff: z.boolean().optional(),
 });
 
 export const agentFullCompactionContract = {

@@ -503,6 +503,7 @@ export class Session {
     await this.rpc.compact({
       sessionId: this.id,
       ...(instruction !== undefined ? { instruction } : {}),
+      withHandoff: options.withHandoff,
     });
   }
 

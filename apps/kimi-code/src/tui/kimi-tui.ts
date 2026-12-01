@@ -2237,14 +2237,17 @@ export class KimiTUI {
     };
   }
 
-  enqueueCompactCommand(args: string): boolean {
+  enqueueCompactCommand(args: string, withHandoff = false): boolean {
     if (this.state.queuedMessages.some((message) => message.mode === 'compact')) return false;
     const instruction = args.trim() || undefined;
     this.state.queuedMessages.push({
-      text: '/compact' + (instruction !== undefined ? ` ${instruction}` : ''),
+      text:
+        (withHandoff ? '/compact-with-handoff' : '/compact') +
+        (instruction !== undefined ? ` ${instruction}` : ''),
       agentId: this.harness.interactiveAgentId,
       mode: 'compact',
       compactInstruction: instruction,
+      compactWithHandoff: withHandoff ? true : undefined,
       queuedAfterAutoSerial: this.autoCompactionSerial,
     });
     this.updateQueueDisplay();
@@ -2342,7 +2345,10 @@ export class KimiTUI {
         retryWhenIdle();
         return;
       }
-      void session.compact({ instruction: item.compactInstruction }).catch(retryOrDrop);
+      void session.compact({
+        instruction: item.compactInstruction,
+        withHandoff: item.compactWithHandoff,
+      }).catch(retryOrDrop);
       return;
     }
     if (item.mode === 'model-switch') {

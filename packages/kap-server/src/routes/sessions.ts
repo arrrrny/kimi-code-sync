@@ -861,7 +861,11 @@ async function compactSessionAction(
     const agent = await resolveMainAgent(core, id);
     const started = agent.accessor
       .get(IAgentFullCompactionService)
-      .begin({ source: 'manual', instruction: normalizeOptional(body.instruction) });
+      .begin({
+        source: 'manual',
+        instruction: normalizeOptional(body.instruction),
+        withHandoff: body.withHandoff,
+      });
     if (!started) {
       throw new Error2(
         ErrorCodes.COMPACTION_UNABLE,

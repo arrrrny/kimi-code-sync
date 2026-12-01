@@ -71,7 +71,11 @@ export function resolveSlashCommandInput(options: ResolveSlashCommandInput): Sla
       busyReason !== undefined &&
       resolveSlashCommandAvailability(command, parsed.args) === 'idle-only'
     ) {
-      if (command.name === 'compact' && busyReason === 'streaming' && !options.isCompacting) {
+      if (
+        (command.name === 'compact' || command.name === 'compact-with-handoff') &&
+        busyReason === 'streaming' &&
+        !options.isCompacting
+      ) {
         return {
           kind: 'builtin',
           command,

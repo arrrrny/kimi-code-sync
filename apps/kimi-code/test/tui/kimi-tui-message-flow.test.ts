@@ -733,6 +733,20 @@ describe('KimiTUI message flow', () => {
     expect(driver.getCurrentSessionId()).toBe('ses-lazy');
   });
 
+  it('passes withHandoff through /compact-with-handoff (v2 engine)', async () => {
+    const session = makeSession({ id: 'ses-lazy' });
+    const { driver } = await makeDriver(session);
+
+    driver.handleUserInput('/compact-with-handoff keep the gotchas');
+
+    await vi.waitFor(() => {
+      expect(session.compact).toHaveBeenCalledWith({
+        instruction: 'keep the gotchas',
+        withHandoff: true,
+      });
+    });
+  });
+
   it('lazily creates the session for skill commands (v2 engine)', async () => {
     const session = makeSession({ id: 'ses-lazy', activateSkill: vi.fn(async () => {}) });
     const startupInput: KimiTUIStartupInput = {

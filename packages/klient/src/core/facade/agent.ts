@@ -111,7 +111,7 @@ export interface AgentFacade {
   stopTask(input: { taskId: string; reason?: string }): Promise<void>;
   getTaskOutput(input: { taskId: string; tail?: number }): Promise<string>;
   getMcpServers(): Promise<readonly McpServerEntry[]>;
-  compact(input?: { instruction?: string }): Promise<boolean>;
+  compact(input?: { instruction?: string; withHandoff?: boolean }): Promise<boolean>;
 }
 
 export function createAgentFacade(call: ScopedCaller, scope: ScopeRef): AgentFacade {
@@ -212,7 +212,11 @@ export function createAgentFacade(call: ScopedCaller, scope: ScopeRef): AgentFac
       call(scope, 'agentMcpService', 'list', []) as Promise<readonly McpServerEntry[]>,
     compact: (input) =>
       call(scope, 'agentFullCompactionService', 'begin', [
-        { source: 'manual', instruction: input?.instruction },
+        {
+          source: 'manual',
+          instruction: input?.instruction,
+          withHandoff: input?.withHandoff,
+        },
       ]) as Promise<boolean>,
   };
 }
