@@ -586,6 +586,13 @@ export {
   type SubstituteModelConfig,
 } from '#/session/substitute/configSection';
 export * from '#/session/substitute/state';
+export {
+  createSubstituteModelRecovery,
+  SUBSTITUTE_MODEL_STRATEGY,
+  SUBSTITUTE_MODEL_WARNING_CODE,
+  type SubstituteModelRecoveryDeps,
+  type SubstituteModelSwap,
+} from '#/session/substitute/recovery';
 export * from '#/agent/subagentModelsReminder/subagentModelsReminder';
 import '#/agent/subagentModelsReminder/subagentModelsReminderService';
 export * from '#/agent/tools/agent/agent';

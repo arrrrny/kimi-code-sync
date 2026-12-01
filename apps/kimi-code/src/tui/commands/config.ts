@@ -741,10 +741,6 @@ function showVisualModelPicker(
         host.restoreEditor();
         void performVisualModelSave(host, alias);
       },
-      onSessionOnlySelect: ({ alias }) => {
-        host.restoreEditor();
-        void applySessionModelOverride(host, 'visual', alias);
-      },
       onCancel: () => {
         host.restoreEditor();
       },
