@@ -1215,6 +1215,29 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
     }
   });
 
+  it('forwards withHandoff to begin() when compact is called with the handoff flag', async () => {
+    const homeDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-'));
+    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-work-'));
+    tempDirs.push(homeDir, workDir);
+    const client = new SDKRpcClientV2({ homeDir, identity: TEST_IDENTITY });
+    try {
+      await client.createSession({ id: 'ses_handoff', workDir });
+      await client.getSessionWarnings({ sessionId: 'ses_handoff' });
+      const main = getLiveSessionById(client.engineAccessor, 'ses_handoff')!
+        .accessor.get(IAgentLifecycleService)
+        .handleOf('main')!;
+      const begin = vi
+        .spyOn(main.accessor.get(IAgentFullCompactionService), 'begin')
+        .mockReturnValue(true);
+
+      await client.compact({ sessionId: 'ses_handoff', withHandoff: true });
+
+      expect(begin).toHaveBeenCalledWith({ source: 'manual', instruction: undefined, withHandoff: true });
+    } finally {
+      await client.close();
+    }
+  });
+
   it('reloads a stale session before starting btw', async () => {
     const homeDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-'));
     const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-work-'));

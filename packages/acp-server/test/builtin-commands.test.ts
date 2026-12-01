@@ -94,3 +94,53 @@ describe('/rotate builtin command', () => {
     expect(text).toMatch(/already/i);
   });
 });
+
+function compactDeps(
+  compact: (input?: { instruction?: string; withHandoff?: boolean }) => Promise<boolean>,
+): BuiltinCommandDeps {
+  return {
+    klient: {} as Klient,
+    session: {} as SessionHandle,
+    agent: { compact } as unknown as AgentHandle,
+    sessionId: 'session-1',
+    modelId: 'model-x',
+    thinkingEnabled: false,
+    modeId: 'default',
+    availableCommands: ACP_BUILTIN_SLASH_COMMANDS as unknown as BuiltinCommandDeps['availableCommands'],
+  };
+}
+
+describe('/compact-with-handoff builtin command', () => {
+  it('is advertised as a builtin slash command', () => {
+    expect(isAcpBuiltinSlashCommand('compact-with-handoff')).toBe(true);
+    expect(ACP_BUILTIN_SLASH_COMMANDS.map((command) => command.name)).toContain('compact-with-handoff');
+  });
+
+  it('reaches compact() with withHandoff: true', async () => {
+    const calls: Array<{ instruction?: string; withHandoff?: boolean }> = [];
+    const text = await runBuiltinSlashCommand(
+      'compact-with-handoff',
+      compactDeps(async (input) => {
+        calls.push(input);
+        return true;
+      }),
+    );
+
+    expect(calls).toEqual([{ instruction: undefined, withHandoff: true }]);
+    expect(text).toMatch(/handoff document/i);
+  });
+
+  it('forwards custom instructions alongside withHandoff', async () => {
+    const calls: Array<{ instruction?: string; withHandoff?: boolean }> = [];
+    await runBuiltinSlashCommand(
+      'compact-with-handoff',
+      compactDeps(async (input) => {
+        calls.push(input);
+        return true;
+      }),
+      'keep the plan',
+    );
+
+    expect(calls).toEqual([{ instruction: 'keep the plan', withHandoff: true }]);
+  });
+});

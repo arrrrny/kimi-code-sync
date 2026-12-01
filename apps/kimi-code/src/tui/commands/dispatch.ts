@@ -321,6 +321,7 @@ async function ensureSessionForCommand(host: SlashCommandHost): Promise<Session 
 const SESSION_REQUIRING_COMMANDS: ReadonlySet<BuiltinSlashCommandName> = new Set([
   'btw',
   'compact',
+  'compact-with-handoff',
   'export-debug-zip',
   'export-md',
   'fork',
@@ -521,7 +522,7 @@ async function handleBuiltInSlashCommand(
       await handleCompactCommand(host, args);
       return;
     case 'compact-with-handoff':
-      await handleCompactCommand(host, args, true);
+      await handleCompactCommand(host, args, { withHandoff: true });
       return;
     case 'compact-threshold':
       await handleCompactThresholdCommand(host, args);
