@@ -606,7 +606,7 @@ async function handleCustomRegistryAddViaDialog(host: SlashCommandHost): Promise
   }
 
   const stateConfig = await host.harness.getConfig();
-  const stateModels = { ...(stateConfig.models ?? {}) };
+  const stateModels = { ...stateConfig.models };
   delete stateModels[SECONDARY_DERIVED_MODEL_ALIAS];
   const firstNewAlias = Object.keys(stateModels).find((a) =>
     addedProviderIds.some((pid) => a.startsWith(`${pid}/`)),
