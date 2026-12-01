@@ -20,6 +20,7 @@ export interface RegisterOpenAiCompatibleProviderResult {
   readonly providerId: string;
   readonly modelIds: readonly string[];
   readonly defaultModel: string;
+  readonly defaultModelNote?: string;
 }
 
 const CHAT_COMPLETIONS_SUFFIX = '/chat/completions';
@@ -68,20 +69,27 @@ export async function registerOpenAiCompatibleProvider(
     userAgent: options.userAgent,
     fetchImpl: options.fetchImpl,
   });
-  const firstModel = models[0];
+
+  let config = await host.getConfig();
+  const previousDefault = config.defaultModel;
+  const previous = config.providers[providerId];
+
+  const freeModelsOnly = previous?.freeModelsOnly ?? false;
+  const registeredModels =
+    freeModelsOnly && models.some((model) => model.id.toLowerCase().includes('free'))
+      ? models.filter((model) => model.id.toLowerCase().includes('free'))
+      : models;
+  const firstModel = registeredModels[0];
   if (firstModel === undefined) {
     throw new Error(`The endpoint at ${baseUrl}/models lists no usable models.`);
   }
 
   const requested = options.defaultModel?.trim();
-  const selected = matchRequestedModel(models, requested);
+  const selected = matchRequestedModel(registeredModels, requested);
   if (selected === undefined && requested !== undefined && requested.length > 0) {
     throw new Error(`Model "${requested}" is not listed by ${baseUrl}/models.`);
   }
 
-  let config = await host.getConfig();
-  const previousDefault = config.defaultModel;
-  const previous = config.providers[providerId];
   if (previous !== undefined) config = await host.removeProvider(providerId);
 
   config.providers[providerId] = {
@@ -96,15 +104,26 @@ export async function registerOpenAiCompatibleProvider(
   };
 
   const aliasPrefix = `${providerId}/`;
-  applyOpenAiCompatibleCatalog(config, providerId, models, aliasPrefix);
+  applyOpenAiCompatibleCatalog(config, providerId, registeredModels, aliasPrefix);
 
+  const previousDefaultStillValid =
+    previousDefault !== undefined && config.models?.[previousDefault] !== undefined;
   const defaultModel =
     selected !== undefined
       ? `${aliasPrefix}${selected.id}`
-      : previousDefault !== undefined && config.models?.[previousDefault] !== undefined
+      : previousDefaultStillValid
         ? previousDefault
         : `${aliasPrefix}${firstModel.id}`;
   config.defaultModel = defaultModel;
+
+  const droppedPreviousDefault =
+    selected === undefined &&
+    previousDefault !== undefined &&
+    previousDefault.startsWith(aliasPrefix) &&
+    !previousDefaultStillValid;
+  const defaultModelNote = droppedPreviousDefault
+    ? `Previous default model ${previousDefault} is no longer listed; switched to ${defaultModel}.`
+    : undefined;
 
   await host.setConfig({
     providers: config.providers,
@@ -112,5 +131,10 @@ export async function registerOpenAiCompatibleProvider(
     defaultModel,
   });
 
-  return { providerId, modelIds: models.map((model) => model.id), defaultModel };
+  return {
+    providerId,
+    modelIds: registeredModels.map((model) => model.id),
+    defaultModel,
+    defaultModelNote,
+  };
 }
