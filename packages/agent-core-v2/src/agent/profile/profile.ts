@@ -186,7 +186,7 @@ export interface IAgentProfileService extends EffectiveProfileReader {
   setCompactionTokenBudget(tokens: number | undefined): void;
   getCompactionTokenBudgetOverride(): number | undefined;
   getEffectiveCompactionTokenBudget(): number | undefined;
-  setSessionModelOverride(kind: SessionModelOverrideKind, alias: string | undefined): void;
+  setSessionModelOverride(kind: SessionModelOverrideKind, alias: string | null | undefined): void;
   getSessionModelOverride(kind: SessionModelOverrideKind): string | undefined;
   getAllSessionModelOverrides(): SessionModelOverrides;
   republishStatus(current?: ProfileBindingSnapshot): void;

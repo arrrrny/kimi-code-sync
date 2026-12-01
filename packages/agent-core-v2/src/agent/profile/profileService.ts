@@ -457,8 +457,8 @@ export class AgentProfileService extends Disposable implements IAgentProfileServ
     return this.compactionTokenBudgetOverride ?? (loopControl as { compactionTokenBudget?: number } | undefined)?.compactionTokenBudget;
   }
 
-  setSessionModelOverride(kind: SessionModelOverrideKind, alias: string | undefined): void {
-    if (alias === undefined) {
+  setSessionModelOverride(kind: SessionModelOverrideKind, alias: string | null | undefined): void {
+    if (alias === undefined || alias === null) {
       const { [kind]: _removed, ...rest } = this.sessionModelOverrides;
       this.sessionModelOverrides = rest;
     } else {
@@ -467,11 +467,16 @@ export class AgentProfileService extends Disposable implements IAgentProfileServ
   }
 
   getSessionModelOverride(kind: SessionModelOverrideKind): string | undefined {
-    return this.sessionModelOverrides[kind];
+    return this.sessionModelOverrides[kind] ?? undefined;
   }
 
   getAllSessionModelOverrides(): SessionModelOverrides {
-    return this.sessionModelOverrides;
+    const present: Partial<Record<SessionModelOverrideKind, string>> = {};
+    for (const kind of Object.keys(this.sessionModelOverrides) as SessionModelOverrideKind[]) {
+      const alias: string | null | undefined = this.sessionModelOverrides[kind];
+      if (alias !== undefined && alias !== null) present[kind] = alias;
+    }
+    return present;
   }
 
   private assertThinkingEffortSupported(
