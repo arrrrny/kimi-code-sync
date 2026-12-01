@@ -27,7 +27,7 @@ import {
   ProviderManagerComponent,
   type ProviderManagerOptions,
 } from '../components/dialogs/provider-manager';
-import { TabbedModelSelectorComponent } from '../components/dialogs/tabbed-model-selector';
+import { TabbedModelSelectorComponent, type TabbedModelSelectorOptions } from '../components/dialogs/tabbed-model-selector';
 import { DOCK_MODEL_SELECTOR_ROWS } from '../constant/rendering';
 import { DEFAULT_OAUTH_PROVIDER_NAME } from '../constant/kimi-tui';
 import { formatErrorMessage } from '../utils/event-payload';
@@ -514,12 +514,14 @@ async function handleCatalogProviderAdd(host: SlashCommandHost): Promise<void> {
     );
   }
 
-  const stateModels = await host.harness.getConfig().then((c) => c.models ?? {});
+  const stateConfig = await host.harness.getConfig();
+  const stateModels = stateConfig.models ?? {};
   const mergedModels = { ...stateModels };
   delete mergedModels[SECONDARY_DERIVED_MODEL_ALIAS];
   mountProviderDefaultModelSelector(
     host,
     mergedModels,
+    stateConfig.providers,
     Object.keys(mergedModels).find((alias) => alias.startsWith(`${providerId}/`)),
     providerId,
   );
@@ -603,7 +605,8 @@ async function handleCustomRegistryAddViaDialog(host: SlashCommandHost): Promise
     );
   }
 
-  const stateModels = { ...(await host.harness.getConfig().then((c) => c.models ?? {})) };
+  const stateConfig = await host.harness.getConfig();
+  const stateModels = { ...stateConfig.models };
   delete stateModels[SECONDARY_DERIVED_MODEL_ALIAS];
   const firstNewAlias = Object.keys(stateModels).find((a) =>
     addedProviderIds.some((pid) => a.startsWith(`${pid}/`)),
@@ -611,18 +614,20 @@ async function handleCustomRegistryAddViaDialog(host: SlashCommandHost): Promise
   const firstNewProvider = firstNewAlias
     ? stateModels[firstNewAlias]?.provider
     : addedProviderIds[0];
-  mountProviderDefaultModelSelector(host, stateModels, firstNewAlias, firstNewProvider);
+  mountProviderDefaultModelSelector(host, stateModels, stateConfig.providers, firstNewAlias, firstNewProvider);
   return true;
 }
 
 function mountProviderDefaultModelSelector(
   host: SlashCommandHost,
   models: Record<string, ModelAlias>,
+  providers: TabbedModelSelectorOptions['providers'],
   selectedValue: string | undefined,
   initialTabId: string | undefined,
 ): void {
   const selector = new TabbedModelSelectorComponent({
     models,
+    providers,
     currentValue: host.state.appState.model,
     selectedValue,
     currentThinkingEffort: host.state.appState.thinkingEffort,
