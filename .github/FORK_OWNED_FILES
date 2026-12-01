@@ -174,3 +174,11 @@ apps/kimi-code/src/tui/commands/registry.ts         :: Show or set the per-sessi
 apps/kimi-code/test/tui/commands/resolve.test.ts    :: keeps the compaction-threshold commands usable while streaming and compacting
 apps/kimi-code/test/tui/kimi-tui-message-flow.test.ts :: applies /compact-threshold-k while a turn is streaming
 packages/agent-core-v2/test/agent/fullCompaction/fullCompaction.test.ts :: drops the observed provider context window when the compaction threshold changes
+
+# --- /update-all-session-models bulk model switch (PR #2, fixes #146/#114) ---
+apps/kimi-code/src/tui/commands/registry.ts                       :: update-all-session-models
+apps/kimi-code/src/tui/commands/config.ts                         :: handleUpdateAllSessionModelsCommand
+apps/kimi-code/src/tui/commands/dispatch.ts                       :: handleUpdateAllSessionModelsCommand
+apps/kimi-code/test/tui/commands/update-all-session-models.test.ts :: handleUpdateAllSessionModelsCommand
+packages/agent-core-v2/src/session/updateAllSessionModels/flag.ts :: UPDATE_ALL_SESSION_MODELS_FLAG_ID
+packages/node-sdk/test/update-all-session-models-flag.test.ts     :: update-all-session-models
