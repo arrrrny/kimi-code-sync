@@ -26,6 +26,7 @@ import { IBootstrapService } from '#/app/bootstrap/bootstrap';
 import { credentialRecovery } from '@moonshot-ai/core/llm/policy/credentials';
 import { keyRotationRecovery } from '#human/credentials/keyRotationRecovery';
 import { createFallbackModelRecovery } from '#/session/fallback/recovery';
+import { createSubstituteModelRecovery } from '#/session/substitute/recovery';
 import { IFlagService } from '#/app/flag/flag';
 import { IAgentToolExecutorService } from '#/agent/toolExecutor/toolExecutor';
 import { agentTaskInfo } from '#/agent/task/handler';
@@ -708,7 +709,14 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     loop.policy.addRecovery(createFallbackModelRecovery({
       config: this.config,
       flags: this.flags,
+      profile: this.profile,
       resolveSwap: (current, alias, thinking) => this.rebuildModelRequest(current, alias, thinking),
+    }));
+    loop.policy.addRecovery(createSubstituteModelRecovery({
+      config: this.config,
+      flags: this.flags,
+      profile: this.profile,
+      resolveSwap: (current, alias) => this.rebuildModelRequest(current, alias, undefined),
     }));
     loop.policy.addRecovery(createStructureRecovery(this.projector));
     loop.policy.addResolver(createToolSelectResolver(this.toolSelect));

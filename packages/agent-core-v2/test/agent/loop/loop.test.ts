@@ -580,8 +580,8 @@ describe('Agent loop', () => {
       for (const request of requests.slice(3)) {
         const recoveries = request.policy?.recoveries;
         const resolvedRecoveries = typeof recoveries === 'function' ? recoveries() : recoveries;
-        expect(resolvedRecoveries).toHaveLength(6);
-        expect(resolvedRecoveries?.[5]).toBe(loopRecovery);
+        expect(resolvedRecoveries).toHaveLength(7);
+        expect(resolvedRecoveries?.[6]).toBe(loopRecovery);
         const retryables = request.policy?.retryables;
         expect(typeof retryables === 'function' ? retryables() : retryables).toEqual([
           derivedRetryable,
@@ -783,9 +783,9 @@ describe('Agent loop', () => {
       for (const request of requests.slice(operationRequestStart, operationRequestStart + 4)) {
         const recoveries = request.policy?.recoveries;
         const resolvedRecoveries = typeof recoveries === 'function' ? recoveries() : recoveries;
-        expect(resolvedRecoveries).toHaveLength(7);
-        expect(resolvedRecoveries?.[5]).toBe(liveRecovery);
-        expect(resolvedRecoveries?.[6]).toBe(loopRecovery);
+        expect(resolvedRecoveries).toHaveLength(8);
+        expect(resolvedRecoveries?.[6]).toBe(liveRecovery);
+        expect(resolvedRecoveries?.[7]).toBe(loopRecovery);
         const retryables = request.policy?.retryables;
         expect(typeof retryables === 'function' ? retryables() : retryables).toEqual([
           liveRetryable,

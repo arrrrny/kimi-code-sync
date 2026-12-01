@@ -11,6 +11,7 @@ import type { LlmRequest, LlmRequestModel, ThinkingRequestOptions } from '@moons
 
 import type { IConfigService } from '#/app/config/config';
 import type { IFlagService } from '#/app/flag/flag';
+import type { IAgentProfileService } from '#/agent/profile/profile';
 import { resolveFallbackModel } from './configSection';
 
 export const FALLBACK_MODEL_STRATEGY = 'fallback_model';
@@ -25,6 +26,7 @@ export interface FallbackModelSwap {
 export interface FallbackModelRecoveryDeps {
   readonly config: IConfigService;
   readonly flags: IFlagService;
+  readonly profile: Pick<IAgentProfileService, 'getSessionModelOverride'>;
   readonly resolveSwap: (
     request: LlmRequest,
     alias: string,
@@ -78,8 +80,11 @@ function triedAliases(ctx: LlmRecoveryContext): Set<string> {
 export function createFallbackModelRecovery(deps: FallbackModelRecoveryDeps): LlmRecovery {
   return {
     propose: (ctx) => {
-      const fallback = resolveFallbackModel(deps.config, deps.flags);
-      if (fallback === undefined) return undefined;
+      const fallback = resolveFallbackModel(deps.config, deps.flags, {
+        fallbackAlias: deps.profile.getSessionModelOverride('fallback'),
+      });
+      const secondaryFallbackAlias = deps.profile.getSessionModelOverride('fallbackSecondary');
+      if (fallback === undefined && secondaryFallbackAlias === undefined) return undefined;
 
       if (isRotationEligible(ctx.error)) {
         if (rotationAvailable(ctx)) return undefined;
@@ -93,7 +98,8 @@ export function createFallbackModelRecovery(deps: FallbackModelRecoveryDeps): Ll
 
       const tried = triedAliases(ctx);
       const thinking = ctx.request.model.thinking?.effort;
-      for (const alias of [fallback.model, fallback.secondaryModel]) {
+      const aliases = [fallback?.model, secondaryFallbackAlias ?? fallback?.secondaryModel];
+      for (const alias of aliases) {
         if (alias === undefined || tried.has(alias)) continue;
         let swap: FallbackModelSwap;
         try {
