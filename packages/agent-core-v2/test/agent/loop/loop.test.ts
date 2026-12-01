@@ -580,8 +580,8 @@ describe('Agent loop', () => {
       for (const request of requests.slice(3)) {
         const recoveries = request.policy?.recoveries;
         const resolvedRecoveries = typeof recoveries === 'function' ? recoveries() : recoveries;
-        expect(resolvedRecoveries).toHaveLength(6);
-        expect(resolvedRecoveries?.[5]).toBe(loopRecovery);
+        expect(resolvedRecoveries).toHaveLength(7);
+        expect(resolvedRecoveries?.[6]).toBe(loopRecovery);
         const retryables = request.policy?.retryables;
         expect(typeof retryables === 'function' ? retryables() : retryables).toEqual([
           derivedRetryable,
@@ -783,9 +783,9 @@ describe('Agent loop', () => {
       for (const request of requests.slice(operationRequestStart, operationRequestStart + 4)) {
         const recoveries = request.policy?.recoveries;
         const resolvedRecoveries = typeof recoveries === 'function' ? recoveries() : recoveries;
-        expect(resolvedRecoveries).toHaveLength(7);
-        expect(resolvedRecoveries?.[5]).toBe(liveRecovery);
-        expect(resolvedRecoveries?.[6]).toBe(loopRecovery);
+        expect(resolvedRecoveries).toHaveLength(8);
+        expect(resolvedRecoveries?.[6]).toBe(liveRecovery);
+        expect(resolvedRecoveries?.[7]).toBe(loopRecovery);
         const retryables = request.policy?.retryables;
         expect(typeof retryables === 'function' ? retryables() : retryables).toEqual([
           liveRetryable,
@@ -1479,7 +1479,7 @@ describe('Agent loop', () => {
       [wire] permission.record_approval_result   { "turnId": 0, "toolCallId": "call_lookup", "toolName": "Lookup", "action": "Approve Lookup", "result": { "decision": "approved", "selectedLabel": "approve" }, "agentId": "main", "time": "<time>" }
       [emit] tool.call.started                   { "time": "<time>", "agentId": "main", "origin": "loop", "turnId": 0, "toolCallId": "call_lookup", "name": "Lookup", "args": { "query": "moon" } }
       [emit] tool.updated                        { "time": "<time>", "agentId": "main", "origin": "loop", "turnId": 0, "toolCallId": "call_lookup", "taskId": "<taskId>", "status": "running", "detached": false, "fields": {} }
-      [wire] context.append_loop_event           { "agentId": "main", "event": { "type": "tool.call", "uuid": "<uuid-4>", "turnId": "0", "step": 1, "stepUuid": "<uuid-2>", "toolCallId": "call_lookup", "name": "Lookup", "args": { "query": "moon" }, "argsRaw": "{\\"query\\":\\"moon\\"}" }, "time": "<time>" }
+      [wire] context.append_loop_event           { "agentId": "main", "event": { "type": "tool.call", "uuid": "<uuid-4>", "turnId": "0", "step": 1, "stepUuid": "<uuid-2>", "toolCallId": "call_lookup", "callIndex": 0, "name": "Lookup", "args": { "query": "moon" }, "argsRaw": "{\\"query\\":\\"moon\\"}" }, "time": "<time>" }
       [emit] tool.updated                        { "time": "<time>", "agentId": "main", "origin": "loop", "turnId": 0, "toolCallId": "call_lookup", "taskId": "<taskId>", "status": "running", "detached": false, "fields": {} }
       [emit] tool.updated                        { "time": "<time>", "agentId": "main", "origin": "loop", "turnId": 0, "toolCallId": "call_lookup", "taskId": "<taskId>", "status": "success", "detached": false, "fields": {} }
       [emit] tool.result                         { "time": "<time>", "agentId": "main", "origin": "loop", "turnId": 0, "toolCallId": "call_lookup", "output": "lookup-result" }

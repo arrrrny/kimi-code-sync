@@ -192,7 +192,7 @@ This subcommand has no flags. Press `Ctrl-C` at any time during polling to cance
 
 ### `kimi acp`
 
-Switch Kimi Code CLI to ACP (Agent Client Protocol) mode, communicating with an IDE via JSON-RPC over stdin/stdout so the editor can directly drive kimi's sessions and tool calls. You typically do not need to run this manually — the IDE starts it as a subprocess entry point. For configuration, see [Using in IDEs](../guides/ides.md); for technical details, see the [kimi acp reference](./kimi-acp.md).
+Switch Kimi Code CLI to ACP (Agent Client Protocol) mode, communicating with an IDE via JSON-RPC over stdin/stdout so the editor can directly drive kimi's sessions and tool calls. You typically do not need to run this manually — the IDE starts it as a subprocess entry point. For configuration, see [Using in IDEs](../customization/ides.md); for technical details, see the [kimi acp reference](./kimi-acp.md).
 
 ```sh
 kimi acp
@@ -202,7 +202,7 @@ kimi acp
 
 Run the local Kimi server in the foreground of the current terminal — a single process that exposes the REST + WebSocket API and serves the web UI from the same origin — and open the web UI in the default browser once it is ready. The command stays attached to the terminal and shuts down on `SIGINT` or `SIGTERM`, for example when you press `Ctrl-C`. A successful shutdown exits with code `0`. On a cleanup failure, the command reports the error on `stderr` even with server logging off and exits with code `1`.
 
-When the server is running, `GET /api/v1/kap.md` returns the version-matched KAP runtime guide, `GET /openapi.json` returns the REST OpenAPI document, and `GET /asyncapi.json` returns the local WebSocket AsyncAPI document. For interacting with or handing off sessions from other agents, see [Using in Other Agents (Agent to Agent)](../guides/other-agents.md).
+When the server is running, `GET /api/v1/kap.md` returns the version-matched KAP runtime guide, `GET /openapi.json` returns the REST OpenAPI document, and `GET /asyncapi.json` returns the local WebSocket AsyncAPI document. For interacting with or handing off sessions from other agents, see [Working with Other Agents](../customization/other-agents.md).
 
 ```sh
 kimi web                 # run the server in the foreground and open the browser
@@ -222,7 +222,7 @@ Multiple instances can share one home directory: each registers itself under `~/
 | `--dangerous-bypass-auth` | Disable bearer-token auth on all REST and WebSocket routes so the web UI connects without a token; only for trusted networks or behind an authenticating proxy |
 | `--web-title <title>` | Custom browser tab title for the web UI; defaults to the workspace directory name |
 | `--no-open` | Do not open the browser once the server is ready |
-| `--json` | Machine-readable startup mode: skips opening the browser, mints an in-memory bearer token for this process, prints a single JSON line (`{ origin, ws_url, token, kimi_agent_protocol_version }`) on `stdout` once ready, and routes logs to `stderr` |
+| `--json` | Machine-readable startup mode: skips opening the browser, mints an in-memory bearer token for this process, prints a single JSON line containing `origin`, `ws_url`, `token`, and `kimi_agent_protocol_version` on `stdout` once ready, and routes logs to `stderr` |
 
 `kimi web` binds to local loopback only by default and prints the bearer token in the startup banner; the web UI authenticates automatically via the `#token=` URL fragment.
 
@@ -384,7 +384,7 @@ Manage providers in the shell — the non-interactive equivalent of `/provider` 
 kimi provider <action> [options]
 ```
 
-Five actions are available:
+Six actions are available:
 
 #### `kimi provider add <url>`
 
@@ -406,6 +406,30 @@ kimi provider add https://registry.example.com/v1/models/api.json
 ```
 
 If a provider ID already exists, it is removed and re-created. The default model is not set automatically; you can select one later with `-m` or `/model` in the TUI.
+
+#### `kimi provider add-compatible <providerId>`
+
+Register a plain OpenAI-compatible Chat Completions endpoint from nothing but its base URL and Bearer token. No custom registry (`api.json`) and no catalog entry is needed, so endpoints the public catalog does not describe (for example a self-hosted gateway or a vendor such as Baidu Qianfan) can be added directly. The command reads the model list from `<base-url>/models`, writes one `[providers.<providerId>]` entry of type `openai`, and creates a `[models."<providerId>/<modelId>"]` alias per discovered model, using the context window the endpoint reports. `<base-url>` must include the version path.
+
+| Parameter / Option | Description |
+| --- | --- |
+| `<providerId>` | Name to save the provider under, e.g. `baidu`. It prefixes every model alias (`baidu/<modelId>`) |
+| `--base-url <url>` | Endpoint base URL including the version path, e.g. `https://api.example.com/v1`. A full `.../chat/completions` URL is also accepted |
+| `--api-key <key>` | Bearer token sent to `<base-url>/models` and to every completion. Falls back to the `KIMI_PROVIDER_API_KEY` environment variable |
+| `--default-model <modelId>` | Optional — make `<providerId>/<modelId>` the default model. The id must appear in the endpoint's model list; matching is case-insensitive |
+
+```sh
+kimi provider add-compatible baidu --base-url https://api.example.com/v1 --api-key YOUR_KEY
+
+# Keep the token out of the shell history
+KIMI_PROVIDER_API_KEY=YOUR_KEY kimi provider add-compatible baidu --base-url https://api.example.com/v1
+
+# Pick the default model during registration
+kimi provider add-compatible baidu --base-url https://api.example.com/v1 \
+  --api-key YOUR_KEY --default-model ernie-5.5-flash-preview
+```
+
+An existing provider with the same ID is replaced, and aliases the endpoint no longer lists are removed. A provider you never made the default keeps your current `default_model`; otherwise the first discovered model becomes the default. Re-run the same command to refresh the model list, or use `/provider refresh` and `/refresh-catalog` in the TUI later.
 
 #### `kimi provider remove <providerId>`
 

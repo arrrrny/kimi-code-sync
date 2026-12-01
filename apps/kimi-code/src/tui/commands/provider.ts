@@ -27,7 +27,7 @@ import {
   ProviderManagerComponent,
   type ProviderManagerOptions,
 } from '../components/dialogs/provider-manager';
-import { TabbedModelSelectorComponent } from '../components/dialogs/tabbed-model-selector';
+import { TabbedModelSelectorComponent, type TabbedModelSelectorOptions } from '../components/dialogs/tabbed-model-selector';
 import { DOCK_MODEL_SELECTOR_ROWS } from '../constant/rendering';
 import { DEFAULT_OAUTH_PROVIDER_NAME } from '../constant/kimi-tui';
 import { formatErrorMessage } from '../utils/event-payload';
@@ -39,9 +39,14 @@ import {
   promptCatalogProviderSelection,
   promptKeyName,
   promptKeyProxyUrl,
+  promptProviderName,
   promptProxyUrl,
 } from './prompts';
 import type { SlashCommandHost } from './dispatch';
+import {
+  registerOpenAiCompatibleProvider,
+  type RegisterOpenAiCompatibleProviderResult,
+} from '#/utils/openai-compatible-provider';
 
 export async function handleProviderCommand(host: SlashCommandHost, rawArgs = ''): Promise<void> {
   const args = rawArgs.trim().split(/\s+/).filter((part) => part.length > 0);
@@ -374,10 +379,77 @@ async function handleProviderAdd(host: SlashCommandHost): Promise<void> {
     await handleCatalogProviderAdd(host);
     return;
   }
+  if (source === 'compatible') {
+    await handleCompatibleEndpointAdd(host);
+    return;
+  }
   const handled = await handleCustomRegistryAddViaDialog(host);
   if (!handled) {
     reopenProviderManager(host);
   }
+}
+
+async function handleCompatibleEndpointAdd(host: SlashCommandHost): Promise<void> {
+  const providerId = await promptProviderName(host);
+  if (providerId === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const baseUrl = await promptBaseUrl(host, providerId, [
+    'Enter the base URL of the OpenAI-compatible Chat Completions endpoint, including the version path, e.g. https://api.example.com/v1. Models are read from <base-url>/models.',
+  ]);
+  if (baseUrl === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const apiKey = await promptApiKey(host, providerId);
+  if (apiKey === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const spinner = host.showProgressSpinner(`Fetching models from ${baseUrl}`);
+  let result: RegisterOpenAiCompatibleProviderResult;
+  try {
+    result = await registerOpenAiCompatibleProvider(
+      {
+        getConfig: () => host.harness.getConfig(),
+        setConfig: (patch) => host.harness.setConfig(patch),
+        removeProvider: (id) => host.harness.removeProvider(id),
+      },
+      { providerId, baseUrl, apiKey, userAgent: createKimiCodeUserAgent() },
+    );
+  } catch (error) {
+    spinner.stop({ ok: false, label: 'Endpoint registration failed.' });
+    host.showError(`Failed to register endpoint: ${formatErrorMessage(error)}`);
+    reopenProviderManager(host);
+    return;
+  }
+  spinner.stop({
+    ok: true,
+    label: `Discovered ${String(result.modelIds.length)} models.`,
+  });
+
+  await host.authFlow.refreshConfigAfterLogin();
+  host.track('connect', { provider: result.providerId, method: 'openai-compatible' });
+  host.showStatus(
+    `Provider added: ${result.providerId} (${String(result.modelIds.length)} models)`,
+  );
+  if (result.defaultModelNote !== undefined) {
+    host.showStatus(result.defaultModelNote);
+  }
+
+  const stateConfig = await host.harness.getConfig();
+  const stateModels = { ...stateConfig.models };
+  mountProviderDefaultModelSelector(
+    host,
+    stateModels,
+    stateConfig.providers,
+    Object.keys(stateModels).find((alias) => alias.startsWith(`${result.providerId}/`)),
+    result.providerId,
+  );
 }
 
 function reopenProviderManager(host: SlashCommandHost): void {
@@ -388,17 +460,20 @@ function reopenProviderManager(host: SlashCommandHost): void {
 
 function promptProviderAddSource(
   host: SlashCommandHost,
-): Promise<'known' | 'custom' | undefined> {
+): Promise<'known' | 'custom' | 'compatible' | undefined> {
   return new Promise((resolve) => {
     const picker = new ChoicePickerComponent({
       title: 'Add provider',
       options: [
         { value: 'known', label: 'Known third-party provider' },
+        { value: 'compatible', label: 'OpenAI-compatible endpoint (base URL + token)' },
         { value: 'custom', label: 'Custom registry (api.json)' },
       ],
       onSelect: (value) => {
         host.restoreEditor();
-        resolve(value === 'known' || value === 'custom' ? value : undefined);
+        resolve(
+          value === 'known' || value === 'custom' || value === 'compatible' ? value : undefined,
+        );
       },
       onCancel: () => {
         host.restoreEditor();
@@ -514,12 +589,14 @@ async function handleCatalogProviderAdd(host: SlashCommandHost): Promise<void> {
     );
   }
 
-  const stateModels = await host.harness.getConfig().then((c) => c.models ?? {});
+  const stateConfig = await host.harness.getConfig();
+  const stateModels = stateConfig.models ?? {};
   const mergedModels = { ...stateModels };
   delete mergedModels[SECONDARY_DERIVED_MODEL_ALIAS];
   mountProviderDefaultModelSelector(
     host,
     mergedModels,
+    stateConfig.providers,
     Object.keys(mergedModels).find((alias) => alias.startsWith(`${providerId}/`)),
     providerId,
   );
@@ -603,7 +680,8 @@ async function handleCustomRegistryAddViaDialog(host: SlashCommandHost): Promise
     );
   }
 
-  const stateModels = { ...(await host.harness.getConfig().then((c) => c.models ?? {})) };
+  const stateConfig = await host.harness.getConfig();
+  const stateModels = { ...stateConfig.models };
   delete stateModels[SECONDARY_DERIVED_MODEL_ALIAS];
   const firstNewAlias = Object.keys(stateModels).find((a) =>
     addedProviderIds.some((pid) => a.startsWith(`${pid}/`)),
@@ -611,18 +689,20 @@ async function handleCustomRegistryAddViaDialog(host: SlashCommandHost): Promise
   const firstNewProvider = firstNewAlias
     ? stateModels[firstNewAlias]?.provider
     : addedProviderIds[0];
-  mountProviderDefaultModelSelector(host, stateModels, firstNewAlias, firstNewProvider);
+  mountProviderDefaultModelSelector(host, stateModels, stateConfig.providers, firstNewAlias, firstNewProvider);
   return true;
 }
 
 function mountProviderDefaultModelSelector(
   host: SlashCommandHost,
   models: Record<string, ModelAlias>,
+  providers: TabbedModelSelectorOptions['providers'],
   selectedValue: string | undefined,
   initialTabId: string | undefined,
 ): void {
   const selector = new TabbedModelSelectorComponent({
     models,
+    providers,
     currentValue: host.state.appState.model,
     selectedValue,
     currentThinkingEffort: host.state.appState.thinkingEffort,

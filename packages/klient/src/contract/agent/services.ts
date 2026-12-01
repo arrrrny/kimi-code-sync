@@ -115,6 +115,45 @@ export const agentFullCompactionContract = {
   begin: { input: z.tuple([fullCompactionInputSchema]), output: z.boolean() },
 } satisfies ServiceContract;
 
+export const rotateApiKeyInputSchema = z.object({
+  provider: z.string().optional(),
+});
+
+export const rotateApiKeyResultSchema = z.discriminatedUnion('outcome', [
+  z.object({
+    outcome: z.literal('rotated'),
+    provider: z.string(),
+    previousKeyId: z.string().optional(),
+    previousName: z.string().optional(),
+    keyId: z.string(),
+    name: z.string(),
+    position: z.number(),
+    keyCount: z.number(),
+  }),
+  z.object({
+    outcome: z.literal('already-advanced'),
+    provider: z.string(),
+    keyId: z.string(),
+    name: z.string(),
+  }),
+  z.object({
+    outcome: z.literal('unavailable'),
+    provider: z.string(),
+    reason: z.enum([
+      'rotate-keys-off',
+      'single-key',
+      'managed-provider',
+      'oauth-provider',
+      'unknown-provider',
+      'no-active-key',
+    ]),
+  }),
+]);
+
+export const agentKeyRotationContract = {
+  rotate: { input: z.tuple([rotateApiKeyInputSchema]), output: rotateApiKeyResultSchema },
+} satisfies ServiceContract;
+
 export const agentTaskContract = {
   list: {
     input: z.tuple([z.boolean().optional(), z.number().optional()]),

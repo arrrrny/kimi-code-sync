@@ -155,6 +155,90 @@ describe('fetchOpenAIProviderModels', () => {
     expect(models[0]?.contextLength).toBe(262144);
   });
 
+  it('reads the context window from per-modality metadata when absent at the top level', async () => {
+    const fetchMock = vi.fn<FetchMock>(async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: 'ernie-5.5-flash-preview',
+              input_modalities: [
+                {
+                  type: 'text',
+                  supported_inputs: { max_context_length: { unit: 'token', value: 1024000 } },
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
+
+    expect(models[0]?.contextLength).toBe(1024000);
+    expect(models[0]?.reportedContextLength).toBe(1024000);
+  });
+
+  it('keeps the top-level context_length ahead of per-modality metadata', async () => {
+    const fetchMock = vi.fn<FetchMock>(async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: 'm1',
+              context_length: 131072,
+              input_modalities: [
+                {
+                  supported_inputs: { max_context_length: { unit: 'token', value: 1024000 } },
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
+
+    expect(models[0]?.contextLength).toBe(131072);
+  });
+
+  it('treats the widest modality window as the text context window', async () => {
+    const fetchMock = vi.fn<FetchMock>(async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: 'multi',
+              input_modalities: [
+                {
+                  type: 'text',
+                  supported_inputs: { max_context_length: { unit: 'token', value: 131072 } },
+                },
+                {
+                  type: 'image',
+                  supported_inputs: { max_context_length: { unit: 'token', value: 1024000 } },
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
+
+    expect(models[0]?.contextLength).toBe(1024000);
+    expect(models[0]?.reportedContextLength).toBe(1024000);
+  });
+
   it('derives reportedMaxOutputSize from a completion cap, ignoring a context echo', async () => {
     const fetchMock = vi.fn<FetchMock>(async () =>
       new Response(
