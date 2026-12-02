@@ -33,6 +33,7 @@ import { IAgentTaskService } from '@moonshot-ai/agent-core-v2/agent/task/task';
 import { ISessionUsageService } from '@moonshot-ai/agent-core-v2/session/usage/sessionUsage';
 import { IAgentMcpService } from '@moonshot-ai/agent-core-v2/agent/mcp/mcp';
 import { IAgentFullCompactionService } from '@moonshot-ai/agent-core-v2/agent/fullCompaction/fullCompaction';
+import { IAgentKeyRotationService } from '@moonshot-ai/agent-core-v2/agent/keyRotation/keyRotation';
 import { IMcpManagementService } from '@moonshot-ai/agent-core-v2/app/mcpManagement/mcpManagement';
 import { IProviderCatalogService } from '@moonshot-ai/agent-core-v2/provider-catalog/providerCatalogService';
 
@@ -64,12 +65,12 @@ export const serviceTokens: Readonly<Record<string, ServiceIdentifier<unknown>>>
   sessionActivityView: ISessionActivityView,
   sessionPromptPredictionService: ISessionPromptPredictionService,
   agentShellCommandService: IAgentShellCommandService,
-  agentProfileService: IAgentLoopService,
   agentUsageService: ISessionUsageService,
   agentPlanService: IAgentPlanService,
   agentTaskService: IAgentTaskService,
   agentMcpService: IAgentMcpService,
   agentFullCompactionService: IAgentFullCompactionService,
+  agentKeyRotationService: IAgentKeyRotationService,
   mcpManagementService: IMcpManagementService,
 };
 

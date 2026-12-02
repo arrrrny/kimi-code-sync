@@ -309,6 +309,25 @@ describe('resolveSlashCommandInput', () => {
     });
   });
 
+  it('queues compact and compact-with-handoff while streaming', () => {
+    expect(resolve('/compact', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact',
+      enqueue: true,
+    });
+    expect(resolve('/compact-with-handoff', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact-with-handoff',
+      enqueue: true,
+    });
+    expect(resolve('/compact-with-handoff keep the gotchas', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact-with-handoff',
+      args: 'keep the gotchas',
+      enqueue: true,
+    });
+  });
+
   it('blocks model and session pickers while compacting', () => {
     expect(resolve('/sessions', { isCompacting: true })).toEqual({
       kind: 'blocked',
@@ -382,6 +401,49 @@ describe('resolveSlashCommandInput', () => {
       kind: 'builtin',
       name: 'btw',
       args: 'side question',
+    });
+    expect(resolve('/queue', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'queue',
+      args: '',
+    });
+    expect(resolve('/queue', { isCompacting: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'queue',
+      args: '',
+    });
+  });
+
+  it('keeps the compaction-threshold commands usable while streaming and compacting', () => {
+    expect(resolve('/compact-threshold 0.5', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact-threshold',
+      args: '0.5',
+    });
+    expect(resolve('/compact-threshold off', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact-threshold',
+      args: 'off',
+    });
+    expect(resolve('/compact-threshold-k 120', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact-threshold-k',
+      args: '120',
+    });
+    expect(resolve('/compact-threshold-k off', { isStreaming: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact-threshold-k',
+      args: 'off',
+    });
+    expect(resolve('/compact-threshold-k 120', { isCompacting: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact-threshold-k',
+      args: '120',
+    });
+    expect(resolve('/compact-threshold 0.5', { isCompacting: true })).toMatchObject({
+      kind: 'builtin',
+      name: 'compact-threshold',
+      args: '0.5',
     });
   });
 

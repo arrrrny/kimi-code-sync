@@ -1215,6 +1215,29 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
     }
   });
 
+  it('forwards withHandoff to begin() when compact is called with the handoff flag', async () => {
+    const homeDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-'));
+    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-work-'));
+    tempDirs.push(homeDir, workDir);
+    const client = new SDKRpcClientV2({ homeDir, identity: TEST_IDENTITY });
+    try {
+      await client.createSession({ id: 'ses_handoff', workDir });
+      await client.getSessionWarnings({ sessionId: 'ses_handoff' });
+      const main = getLiveSessionById(client.engineAccessor, 'ses_handoff')!
+        .accessor.get(IAgentLifecycleService)
+        .handleOf('main')!;
+      const begin = vi
+        .spyOn(main.accessor.get(IAgentFullCompactionService), 'begin')
+        .mockReturnValue(true);
+
+      await client.compact({ sessionId: 'ses_handoff', withHandoff: true });
+
+      expect(begin).toHaveBeenCalledWith({ source: 'manual', instruction: undefined, withHandoff: true });
+    } finally {
+      await client.close();
+    }
+  });
+
   it('reloads a stale session before starting btw', async () => {
     const homeDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-'));
     const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-work-'));
@@ -1430,6 +1453,9 @@ base_url = "${titleBaseUrl}"
 [providers."managed:kimi-code".oauth]
 storage = "file"
 key = "${titleOAuthRef.key}"
+
+[subscription]
+auto_session_title = true
 `,
       'utf-8',
     );
@@ -1526,6 +1552,9 @@ base_url = "${titleBaseUrl}"
 [providers."managed:kimi-code".oauth]
 storage = "file"
 key = "${titleOAuthRef.key}"
+
+[subscription]
+auto_session_title = true
 `,
       'utf-8',
     );
@@ -1694,6 +1723,41 @@ key = "${titleOAuthRef.key}"
       await session.close();
       const resumed = await harness.resumeSession({ id: session.id });
       expect(resumed.summary?.titleKind).toBe('custom');
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('keeps a switched model across a reload and a later resume', async () => {
+    const { harness } = await makeHarness();
+    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-work-'));
+    tempDirs.push(workDir);
+    try {
+      await harness.setConfig({
+        providers: {
+          a: { type: 'openai', baseUrl: 'https://a.example.test/v1', apiKey: 'sk-a' },
+        },
+        models: {
+          'a/m1': { provider: 'a', model: 'm1', maxContextSize: 100 },
+          'a/m2': { provider: 'a', model: 'm2', maxContextSize: 100 },
+        },
+        defaultModel: 'a/m1',
+      });
+      const session = await harness.createSession({ id: 'ses_model_switch', workDir });
+      expect((await session.getStatus()).model).toBe('a/m1');
+      expect(await session.getModelAlias()).toBe('a/m1');
+
+      await session.setModel('a/m2');
+      expect(await session.getModelAlias()).toBe('a/m2');
+      const reloaded = await harness.reloadSession({ id: session.id });
+      expect((await reloaded.getStatus()).model).toBe('a/m2');
+      expect(await reloaded.getModelAlias()).toBe('a/m2');
+      await reloaded.close();
+
+      const resumed = await harness.resumeSession({ id: session.id });
+      expect((await resumed.getStatus()).model).toBe('a/m2');
+      expect(await resumed.getModelAlias()).toBe('a/m2');
+      await resumed.close();
     } finally {
       await harness.close();
     }

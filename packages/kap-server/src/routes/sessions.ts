@@ -161,6 +161,7 @@ const sessionActionRequestSchema = z.preprocess(
     metadata: z.record(z.string(), z.unknown()).optional(),
     turn_index: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
     instruction: z.string().optional(),
+    withHandoff: z.boolean().optional(),
     turn_id: z.string().min(1).optional(),
     agent_id: z.string().min(1).optional(),
     include_background: z.boolean().optional(),
@@ -893,7 +894,11 @@ async function compactSessionAction(
     const agent = await resolveMainAgent(core, id);
     const started = agent.accessor
       .get(IAgentFullCompactionService)
-      .begin({ source: 'manual', instruction: normalizeOptional(body.instruction) });
+      .begin({
+        source: 'manual',
+        instruction: normalizeOptional(body.instruction),
+        withHandoff: body.withHandoff,
+      });
     if (!started) {
       throw new Error2(
         ErrorCodes.COMPACTION_UNABLE,

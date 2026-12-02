@@ -71,7 +71,11 @@ export function resolveSlashCommandInput(options: ResolveSlashCommandInput): Sla
       busyReason !== undefined &&
       resolveSlashCommandAvailability(command, parsed.args) === 'idle-only'
     ) {
-      if (command.name === 'compact' && busyReason === 'streaming' && !options.isCompacting) {
+      if (
+        (command.name === 'compact' || command.name === 'compact-with-handoff') &&
+        busyReason === 'streaming' &&
+        !options.isCompacting
+      ) {
         return {
           kind: 'builtin',
           command,
@@ -83,7 +87,10 @@ export function resolveSlashCommandInput(options: ResolveSlashCommandInput): Sla
       return {
         kind: 'blocked',
         commandName: parsed.name,
-        reason: command.name === 'compact' && options.isCompacting ? 'compacting' : busyReason,
+        reason:
+          (command.name === 'compact' || command.name === 'compact-with-handoff') && options.isCompacting
+            ? 'compacting'
+            : busyReason,
       };
     }
     return {
