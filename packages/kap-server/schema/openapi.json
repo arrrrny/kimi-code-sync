@@ -19917,6 +19917,9 @@
                 "properties": {
                   "instruction": {
                     "type": "string"
+                  },
+                  "withHandoff": {
+                    "type": "boolean"
                   }
                 },
                 "type": "object"

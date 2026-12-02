@@ -1,0 +1,5 @@
+---
+"@moonshot-ai/kimi-code": patch
+---
+
+Wire the session-only model overrides the terminal already offers so they take effect in the engine. The `fallback` and `fallbackSecondary` overrides now reach the fallback-model recovery (which reads them through `IAgentProfileService` instead of only `[fallback_model]`), and the `substitute` override now drives a new substitute-model recovery that swaps in the substitute alias when the primary model hits a provider rate limit, honoring `substituteAlias` ahead of `[substitute_model] default_model` and the configured cooldown. The visual-model picker no longer offers a "this session only" selection: no in-tree tool consumes a `visual` override, so the terminal stops promising one. Behavior table for the session-only kinds that take effect: `compaction`/`compactionSecondary` (compaction), `secondary` (subagents), `fallback`/`fallbackSecondary` (fallback recovery), `substitute` (rate-limit recovery); `visual` has no reader and is no longer offered.

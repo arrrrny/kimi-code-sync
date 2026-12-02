@@ -4,6 +4,7 @@ import type {
   AgentTaskInfo,
   Klient,
   McpServerEntry,
+  RotateApiKeyResult,
   SessionHandle,
   UsageStatus,
 } from '@moonshot-ai/klient';
@@ -13,6 +14,16 @@ export const ACP_BUILTIN_SLASH_COMMANDS = [
     name: 'compact',
     description: 'Compact the conversation context',
     input: { hint: '<optional custom summarization instructions>' },
+  },
+  {
+    name: 'compact-with-handoff',
+    description: 'Compact the context, writing a handoff document first',
+    input: { hint: '<optional custom summarization instructions>' },
+  },
+  {
+    name: 'rotate',
+    description: 'Switch to the next API key for the current provider',
+    input: { hint: '[provider]' },
   },
   {
     name: 'status',
@@ -86,6 +97,54 @@ export async function runBuiltinSlashCommand(
         ? 'Context compaction started — it runs in the background and the compacted context applies once it finishes.'
         : 'A context compaction is already running.';
     }
+    case 'compact-with-handoff': {
+      const started = await deps.agent.compact({
+        instruction: args === '' ? undefined : args,
+        withHandoff: true,
+      });
+      return started
+        ? 'Context compaction started — a handoff document is written first, then the compacted context applies once it finishes.'
+        : 'A context compaction is already running.';
+    }
+    case 'rotate': {
+      const result = await deps.agent.rotateApiKey(args === '' ? undefined : { provider: args });
+      return rotateText(result);
+    }
+  }
+}
+
+type RotateUnavailableReason = Extract<RotateApiKeyResult, { outcome: 'unavailable' }>['reason'];
+
+function rotateText(result: RotateApiKeyResult): string {
+  switch (result.outcome) {
+    case 'rotated': {
+      const previous =
+        result.previousKeyId === undefined
+          ? (result.previousName ?? '(none)')
+          : `${result.previousName ?? result.previousKeyId} (${result.previousKeyId})`;
+      return `Rotated ${result.provider}: ${previous} → ${result.name} (${result.keyId}) — key ${result.position} of ${result.keyCount}.`;
+    }
+    case 'already-advanced':
+      return `${result.provider}: already on ${result.name} (${result.keyId}); no change.`;
+    case 'unavailable':
+      return `${result.provider}: ${rotateUnavailableText(result.reason)}`;
+  }
+}
+
+function rotateUnavailableText(reason: RotateUnavailableReason): string {
+  switch (reason) {
+    case 'rotate-keys-off':
+      return 'key rotation is off (rotate_keys = false).';
+    case 'single-key':
+      return 'only a single key is configured.';
+    case 'managed-provider':
+      return 'managed provider does not support key rotation.';
+    case 'oauth-provider':
+      return 'OAuth provider does not support key rotation.';
+    case 'unknown-provider':
+      return 'unknown provider.';
+    case 'no-active-key':
+      return 'no active key is configured.';
   }
 }
 
