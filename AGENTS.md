@@ -51,6 +51,10 @@ merged":
 3. `Merge PR <repo>#<n>` — the merge itself; the task refuses while reviewer
    findings are still unaddressed.
 
+- 修 bug 和做功能都按 [`tests/AGENTS.md`](tests/AGENTS.md)「测试放哪层」选层，并写进 PR 的 Tests 一节：修 bug 交修复前会失败的回归守卫，做功能交一条走正常路径的验收测试。选跨过实现代码、在依赖方看得到的边界上观察的最低一层；模块公开接口能复现时就测该接口，对引擎来说就是会话 RPC。`tests/e2e` 只放每个面各自实现的部分和宿主的接线，同一行为的其他触发方式放在能复现的最低一层。
+- 常规 PR 测试运行在 Linux。涉及桌面端等特定路径时还跑 Windows 专项测试。改动涉及路径、子进程、shell 或终端输入时，在 PR 里写明在哪些平台核对过、怎么核对的。
+- 只汇报你实际运行过的命令和结果。某项检查没法运行，就写「未验证」和原因；不要把已有的失败写成通过。
+
 **Never merge or close a PR by hand, and never merge one because it "looks
 finished".** A hand merge lands the code while findings are still open: the
 pool's fixes task is then killed by its closed-PR guard — the dispatcher log
@@ -60,6 +64,10 @@ race the pipeline cannot win.
 
 **Wait for the pool, and read the pool for the state.** The three task rows are
 the truth; the PR page is not:
+
+- **Node.js**：`>=24.16.0`（来自根 `package.json` 的 `engines`；`.nvmrc` 是 `24.16.0`，nvm / fnm / mise 用它选择推荐的最低版本）。
+- **pnpm**：`10.33.0`（来自根 `package.json` 的 `packageManager`）。
+- Node 版本不满足时，`pnpm install` 会失败，因为 `.npmrc` 设置了 `engine-strict=true`。
 
 ```bash
 # the pool's board — loopback, IPv4-only (never `localhost`)

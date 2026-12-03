@@ -336,4 +336,11 @@ it('gates update-all-session-models behind the update-all-session-models experim
     });
   });
 
+  it('registers workspace as idle-only without an experimental flag', () => {
+    const command = findBuiltInSlashCommand('workspace');
+    expect(command).toBeDefined();
+    expect(command?.description).toBe('Switch to a business or personal workspace');
+    expect((command as KimiSlashCommand).experimentalFlag).toBeUndefined();
+    expect(resolveSlashCommandAvailability(command!, '')).toBe('idle-only');
+  });
 });
