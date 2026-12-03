@@ -473,6 +473,12 @@ export const BUILTIN_SLASH_COMMANDS = [
     availability: 'always',
   },
   {
+    name: 'workspace',
+    aliases: [],
+    description: 'Switch to a business or personal workspace',
+    priority: 60,
+  },
+  {
     name: 'feedback',
     aliases: ['bug'],
     description: 'Send feedback to make Kimi Code better',
