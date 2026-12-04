@@ -920,6 +920,47 @@ export function defineKlientConformance(
       }
     });
 
+    it('agentProfileService routes session model overrides and the model/thinking setters', async () => {
+      const created = await target.klient.global.sessions.create({
+        workDir: process.cwd(),
+        title: 'conformance profile',
+      });
+      const agent = target.klient.session(created.id).agent('main');
+      const originalModel = await agent.getModel();
+      const originalThinking = await agent.getThinking();
+      try {
+        await expect(agent.getSessionModelOverride('compaction')).resolves.toBeUndefined();
+        expect((await agent.getAllSessionModelOverrides())['compaction']).toBeUndefined();
+
+        await agent.setSessionModelOverride('compaction', 'conf/compaction-model');
+        await expect(agent.getSessionModelOverride('compaction')).resolves.toBe(
+          'conf/compaction-model',
+        );
+
+        await agent.setSessionModelOverride('secondary', 'conf/secondary-model');
+        expect(await agent.getAllSessionModelOverrides()).toMatchObject({
+          compaction: 'conf/compaction-model',
+          secondary: 'conf/secondary-model',
+        });
+
+        await agent.setSessionModelOverride('compaction', null);
+        await expect(agent.getSessionModelOverride('compaction')).resolves.toBeUndefined();
+        expect(await agent.getAllSessionModelOverrides()).not.toHaveProperty('compaction');
+
+        await agent.setSessionModelOverride('secondary', null);
+        expect(await agent.getAllSessionModelOverrides()).toEqual({});
+
+        await expect(agent.setThinking('on')).resolves.toBeUndefined();
+        expect((await agent.getThinking()).length).toBeGreaterThan(0);
+        await expect(agent.getModel()).resolves.toBe(originalModel);
+
+        await expect(agent.getAllSessionModelOverrides()).resolves.toEqual({});
+      } finally {
+        await agent.setThinking(originalThinking);
+        await target.klient.session(created.id).close();
+      }
+    });
+
     it('returns the same busy error on every transport when a prompt opts out of queueing', async () => {
       const created = await target.klient.global.sessions.create({ workDir: process.cwd() });
       const session = target.klient.session(created.id);

@@ -3484,6 +3484,7 @@ POST /api/v1/sessions/{session_id}:cancel response 200<code=40943>: shape 43377f
 POST /api/v1/sessions/{session_id}:cancel: operation
 POST /api/v1/sessions/{session_id}:compact param path:session_id: string minLength=1
 POST /api/v1/sessions/{session_id}:compact request.instruction: string optional
+POST /api/v1/sessions/{session_id}:compact request.withHandoff: boolean optional
 POST /api/v1/sessions/{session_id}:compact request: object optional
 POST /api/v1/sessions/{session_id}:compact response 200: oneOf
 POST /api/v1/sessions/{session_id}:compact response 200<code=0>.code: enum 0

@@ -7,9 +7,11 @@ import {
   type ImportCustomRegistryResult,
   DEFAULT_CATALOG_URL,
   resolveCatalogImport,
+  SECONDARY_DERIVED_MODEL_ALIAS,
   type Catalog,
   type ModelAlias,
   type RefreshProviderModelsResponse,
+  type ProviderConfig,
   type ThinkingEffort,
 } from '@moonshot-ai/kimi-code-sdk';
 
@@ -32,13 +34,21 @@ import { DEFAULT_OAUTH_PROVIDER_NAME } from '../constant/kimi-tui';
 import { revokeCliBusinessMembership } from '../utils/business-membership';
 import { formatErrorMessage } from '../utils/event-payload';
 import { thinkingEffortToConfig } from '../utils/thinking-config';
-import { effectiveModelForHost } from '../utils/model-switch';
+import { effectiveModelForHost, performModelSwitch } from '../utils/model-switch';
 import {
   promptApiKey,
   promptBaseUrl,
   promptCatalogProviderSelection,
+  promptKeyName,
+  promptKeyProxyUrl,
+  promptProviderName,
+  promptProxyUrl,
 } from './prompts';
 import type { SlashCommandHost } from './dispatch';
+import {
+  registerOpenAiCompatibleProvider,
+  type RegisterOpenAiCompatibleProviderResult,
+} from '#/utils/openai-compatible-provider';
 
 export async function handleProviderCommand(host: SlashCommandHost, rawArgs = ''): Promise<void> {
   const args = rawArgs.trim().split(/\s+/).filter((part) => part.length > 0);
@@ -143,6 +153,31 @@ function buildProviderManagerOptions(host: SlashCommandHost): ProviderManagerOpt
         host.showError(`Remove provider failed: ${formatErrorMessage(error)}`);
       });
     },
+    onAddKey: (providerId) => {
+      void handleProviderKeyAdd(host, providerId).catch((error: unknown) => {
+        host.showError(`Add API key failed: ${formatErrorMessage(error)}`);
+      });
+    },
+    onRemoveKey: (providerId, keyId) => {
+      void handleProviderKeyRemove(host, providerId, keyId).catch((error: unknown) => {
+        host.showError(`Remove API key failed: ${formatErrorMessage(error)}`);
+      });
+    },
+    onSetActiveKey: (providerId, keyId) => {
+      void handleProviderKeySetActive(host, providerId, keyId).catch((error: unknown) => {
+        host.showError(`Set active API key failed: ${formatErrorMessage(error)}`);
+      });
+    },
+    onSetProxyUrl: (providerId) => {
+      void handleProviderProxyUrl(host, providerId).catch((error: unknown) => {
+        host.showError(`Set proxy URL failed: ${formatErrorMessage(error)}`);
+      });
+    },
+    onToggleRotation: (providerId) => {
+      void handleProviderKeyRotationToggle(host, providerId).catch((error: unknown) => {
+        host.showError(`Toggle key rotation failed: ${formatErrorMessage(error)}`);
+      });
+    },
     onClose: () => {
       host.restoreEditor();
     },
@@ -185,6 +220,169 @@ async function handleProviderDelete(host: SlashCommandHost, providerId: string):
   }
 }
 
+async function handleProviderKeyAdd(host: SlashCommandHost, providerId: string): Promise<void> {
+  const provider = host.state.appState.availableProviders[providerId];
+  if (!provider) {
+    host.showError(`Provider ${providerId} not found`);
+    return;
+  }
+
+  const name = await promptKeyName(host);
+  if (name === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const apiKey = await promptApiKey(host, `API key for ${providerId}/${name}`);
+  if (apiKey === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const keyProxy = await promptKeyProxyUrl(host, `${providerId}/${name}`);
+  if (keyProxy === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const keyId = generateKeyId(provider);
+
+  const config = await host.harness.getConfig();
+  const providers = { ...config.providers };
+  const existingProvider = providers[providerId];
+  if (!existingProvider) {
+    host.showError(`Provider ${providerId} not found in config`);
+    return;
+  }
+
+  const apiKeys = existingProvider.apiKeys ? { ...existingProvider.apiKeys } : {};
+  apiKeys[keyId] = { key: apiKey, name, proxyUrl: keyProxy.proxyUrl };
+
+  providers[providerId] = {
+    ...existingProvider,
+    apiKeys,
+    activeApiKeyId: existingProvider.activeApiKeyId ?? keyId,
+  };
+
+  if (host.harness.supportsAtomicSectionReplace()) {
+    await host.harness.replaceConfigSections({ providers });
+  } else {
+    await host.harness.setConfig({ providers });
+  }
+  await host.authFlow.refreshConfigAfterLogin();
+  host.showStatus(`Added API key "${name}" to ${providerId}`);
+  reopenProviderManager(host);
+}
+
+async function handleProviderKeyRemove(host: SlashCommandHost, providerId: string, keyId: string): Promise<void> {
+  const config = await host.harness.getConfig();
+  const providers = { ...config.providers };
+  const provider = providers[providerId];
+  if (!provider || !provider.apiKeys || !provider.apiKeys[keyId]) {
+    host.showError(`API key not found`);
+    return;
+  }
+
+  const apiKeys = { ...provider.apiKeys };
+  const keyEntry = apiKeys[keyId];
+  if (!keyEntry) {
+    host.showError(`API key not found`);
+    return;
+  }
+  const keyName = keyEntry.name;
+  delete apiKeys[keyId];
+
+  let activeApiKeyId = provider.activeApiKeyId;
+  if (activeApiKeyId === keyId) {
+    const remainingKeys = Object.keys(apiKeys);
+    activeApiKeyId = remainingKeys.length > 0 ? remainingKeys[0] : undefined;
+  }
+
+  if (Object.keys(apiKeys).length === 0) {
+    const { apiKeys: _, activeApiKeyId: __, ...rest } = provider;
+    providers[providerId] = rest;
+  } else {
+    providers[providerId] = { ...provider, apiKeys, activeApiKeyId };
+  }
+
+  if (host.harness.supportsAtomicSectionReplace()) {
+    await host.harness.replaceConfigSections({ providers });
+  } else {
+    await host.harness.setConfig({ providers });
+  }
+  await host.authFlow.refreshConfigAfterLogin();
+  host.showStatus(`Removed API key "${keyName}" from ${providerId}`);
+  reopenProviderManager(host);
+}
+
+async function handleProviderKeySetActive(host: SlashCommandHost, providerId: string, keyId: string): Promise<void> {
+  const config = await host.harness.getConfig();
+  const providers = { ...config.providers };
+  const provider = providers[providerId];
+  if (!provider || !provider.apiKeys || !provider.apiKeys[keyId]) {
+    host.showError(`API key not found`);
+    return;
+  }
+
+  providers[providerId] = { ...provider, activeApiKeyId: keyId };
+  if (host.harness.supportsAtomicSectionReplace()) {
+    await host.harness.replaceConfigSections({ providers });
+  } else {
+    await host.harness.setConfig({ providers });
+  }
+  await host.authFlow.refreshConfigAfterLogin();
+  const keyName = provider.apiKeys[keyId].name;
+  host.showStatus(`Set active API key to "${keyName}" for ${providerId}`);
+  reopenProviderManager(host);
+}
+
+async function handleProviderKeyRotationToggle(
+  host: SlashCommandHost,
+  providerId: string,
+): Promise<void> {
+  const config = await host.harness.getConfig();
+  const providers = { ...config.providers };
+  const provider = providers[providerId];
+  if (!provider) {
+    host.showError(`Provider ${providerId} not found`);
+    return;
+  }
+
+  const rotateKeys = provider.rotateKeys !== true;
+  const keyCount = Object.keys(provider.apiKeys ?? {}).length;
+  if (rotateKeys && keyCount < 2) {
+    host.showError(
+      `Key rotation needs at least two API keys for ${providerId}; only ${String(keyCount)} configured.`,
+    );
+    return;
+  }
+  providers[providerId] = { ...provider, rotateKeys };
+
+  if (host.harness.supportsAtomicSectionReplace()) {
+    await host.harness.replaceConfigSections({ providers });
+  } else {
+    await host.harness.setConfig({ providers });
+  }
+  await host.authFlow.refreshConfigAfterLogin();
+  host.showStatus(
+    rotateKeys
+      ? `Key rotation enabled for ${providerId} (${String(keyCount)} keys)`
+      : `Key rotation disabled for ${providerId}`,
+  );
+  reopenProviderManager(host);
+}
+
+function generateKeyId(provider: ProviderConfig): string {
+  const existingKeys = provider.apiKeys ? Object.keys(provider.apiKeys) : [];
+  let counter = 1;
+  let keyId = `key${counter}`;
+  while (existingKeys.includes(keyId)) {
+    counter++;
+    keyId = `key${counter}`;
+  }
+  return keyId;
+}
+
 async function handleProviderAdd(host: SlashCommandHost): Promise<void> {
   const source = await promptProviderAddSource(host);
   if (source === undefined) {
@@ -196,10 +394,77 @@ async function handleProviderAdd(host: SlashCommandHost): Promise<void> {
     await handleCatalogProviderAdd(host);
     return;
   }
+  if (source === 'compatible') {
+    await handleCompatibleEndpointAdd(host);
+    return;
+  }
   const handled = await handleCustomRegistryAddViaDialog(host);
   if (!handled) {
     reopenProviderManager(host);
   }
+}
+
+async function handleCompatibleEndpointAdd(host: SlashCommandHost): Promise<void> {
+  const providerId = await promptProviderName(host);
+  if (providerId === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const baseUrl = await promptBaseUrl(host, providerId, [
+    'Enter the base URL of the OpenAI-compatible Chat Completions endpoint, including the version path, e.g. https://api.example.com/v1. Models are read from <base-url>/models.',
+  ]);
+  if (baseUrl === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const apiKey = await promptApiKey(host, providerId);
+  if (apiKey === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const spinner = host.showProgressSpinner(`Fetching models from ${baseUrl}`);
+  let result: RegisterOpenAiCompatibleProviderResult;
+  try {
+    result = await registerOpenAiCompatibleProvider(
+      {
+        getConfig: () => host.harness.getConfig(),
+        setConfig: (patch) => host.harness.setConfig(patch),
+        removeProvider: (id) => host.harness.removeProvider(id),
+      },
+      { providerId, baseUrl, apiKey, userAgent: createKimiCodeUserAgent() },
+    );
+  } catch (error) {
+    spinner.stop({ ok: false, label: 'Endpoint registration failed.' });
+    host.showError(`Failed to register endpoint: ${formatErrorMessage(error)}`);
+    reopenProviderManager(host);
+    return;
+  }
+  spinner.stop({
+    ok: true,
+    label: `Discovered ${String(result.modelIds.length)} models.`,
+  });
+
+  await host.authFlow.refreshConfigAfterLogin();
+  host.track('connect', { provider: result.providerId, method: 'openai-compatible' });
+  host.showStatus(
+    `Provider added: ${result.providerId} (${String(result.modelIds.length)} models)`,
+  );
+  if (result.defaultModelNote !== undefined) {
+    host.showStatus(result.defaultModelNote);
+  }
+
+  const stateConfig = await host.harness.getConfig();
+  const stateModels = { ...stateConfig.models };
+  mountProviderDefaultModelSelector(
+    host,
+    stateModels,
+    stateConfig.providers,
+    Object.keys(stateModels).find((alias) => alias.startsWith(`${result.providerId}/`)),
+    result.providerId,
+  );
 }
 
 function reopenProviderManager(host: SlashCommandHost): void {
@@ -210,17 +475,20 @@ function reopenProviderManager(host: SlashCommandHost): void {
 
 function promptProviderAddSource(
   host: SlashCommandHost,
-): Promise<'known' | 'custom' | undefined> {
+): Promise<'known' | 'custom' | 'compatible' | undefined> {
   return new Promise((resolve) => {
     const picker = new ChoicePickerComponent({
       title: 'Add provider',
       options: [
         { value: 'known', label: 'Known third-party provider' },
+        { value: 'compatible', label: 'OpenAI-compatible endpoint (base URL + token)' },
         { value: 'custom', label: 'Custom registry (api.json)' },
       ],
       onSelect: (value) => {
         host.restoreEditor();
-        resolve(value === 'known' || value === 'custom' ? value : undefined);
+        resolve(
+          value === 'known' || value === 'custom' || value === 'compatible' ? value : undefined,
+        );
       },
       onCancel: () => {
         host.restoreEditor();
@@ -338,11 +606,13 @@ async function handleCatalogProviderAdd(host: SlashCommandHost): Promise<void> {
 
   const stateConfig = await host.harness.getConfig();
   const stateModels = stateConfig.models ?? {};
+  const mergedModels = { ...stateModels };
+  delete mergedModels[SECONDARY_DERIVED_MODEL_ALIAS];
   mountProviderDefaultModelSelector(
     host,
-    stateModels,
+    mergedModels,
     stateConfig.providers,
-    Object.entries(stateModels).find(([, model]) => model.provider === providerId)?.[0],
+    Object.keys(mergedModels).find((alias) => alias.startsWith(`${providerId}/`)),
     providerId,
   );
 }
@@ -426,10 +696,11 @@ async function handleCustomRegistryAddViaDialog(host: SlashCommandHost): Promise
   }
 
   const stateConfig = await host.harness.getConfig();
-  const stateModels = stateConfig.models ?? {};
-  const firstNewAlias = Object.entries(stateModels).find(([, model]) =>
-    addedProviderIds.includes(model.provider),
-  )?.[0];
+  const stateModels = { ...stateConfig.models };
+  delete stateModels[SECONDARY_DERIVED_MODEL_ALIAS];
+  const firstNewAlias = Object.keys(stateModels).find((a) =>
+    addedProviderIds.some((pid) => a.startsWith(`${pid}/`)),
+  );
   const firstNewProvider = firstNewAlias
     ? stateModels[firstNewAlias]?.provider
     : addedProviderIds[0];
@@ -461,6 +732,10 @@ function mountProviderDefaultModelSelector(
         host.showError(`Set default model failed: ${formatErrorMessage(error)}`);
       });
     },
+    onSessionOnlySelect: ({ alias, thinking }) => {
+      host.restoreEditor();
+      void performModelSwitch(host, alias, thinking, 'session');
+    },
     onCancel: () => {
       host.restoreEditor();
     },
@@ -480,4 +755,78 @@ function promptCustomRegistryImport(
     );
     host.mountEditorReplacement(dialog);
   });
+}
+
+async function handleProviderProxyUrl(host: SlashCommandHost, providerId: string): Promise<void> {
+  const provider = host.state.appState.availableProviders[providerId];
+  if (!provider) {
+    host.showError(`Provider ${providerId} not found`);
+    return;
+  }
+
+  const proxyUrl = await promptProxyUrl(host, providerId);
+  if (proxyUrl === undefined) {
+    reopenProviderManager(host);
+    return;
+  }
+
+  const config = await host.harness.getConfig();
+  const providers = { ...config.providers };
+  const existingProvider = providers[providerId];
+  if (!existingProvider) {
+    host.showError(`Provider ${providerId} not found in config`);
+    return;
+  }
+
+  providers[providerId] = {
+    ...existingProvider,
+    proxyUrl,
+  };
+
+  if (host.harness.supportsAtomicSectionReplace()) {
+    await host.harness.replaceConfigSections({ providers });
+  } else {
+    await host.harness.setConfig({ providers });
+  }
+  await host.authFlow.refreshConfigAfterLogin();
+  const display = proxyUrl ? proxyUrl : 'disabled';
+  host.showStatus(`Proxy for ${providerId} set to ${display}`);
+  reopenProviderManager(host);
+}
+
+export async function handleRefreshCatalogCommand(
+  host: SlashCommandHost,
+  providerId: string | undefined,
+): Promise<void> {
+  if (providerId !== undefined && host.state.appState.availableProviders[providerId] === undefined) {
+    host.showError(`Provider ${providerId} not found`);
+    return;
+  }
+
+  const spinner = host.showProgressSpinner('Refreshing OpenAI-compatible catalogs…');
+  let result: Awaited<ReturnType<typeof host.authFlow.refreshCatalogModels>>;
+  try {
+    result = await host.authFlow.refreshCatalogModels(providerId);
+  } catch (error) {
+    spinner.stop({ ok: false, label: 'Catalog refresh failed.' });
+    host.showError(`Catalog refresh failed: ${formatErrorMessage(error)}`);
+    return;
+  }
+
+  if (result.failed.length > 0) {
+    const reasons = result.failed
+      .map((f) => `${f.provider}: ${f.reason}`)
+      .join('; ');
+    spinner.stop({ ok: false, label: 'Some catalogs failed to refresh.' });
+    host.showError(`Catalog refresh partial: ${reasons}`);
+    return;
+  }
+
+  const changed = result.changed.length;
+  const label =
+    changed === 0
+      ? 'Catalogs up to date.'
+      : `Refreshed ${String(changed)} provider catalog${changed === 1 ? '' : 's'}.`;
+  spinner.stop({ ok: true, label });
+  host.showStatus(label, 'success');
 }

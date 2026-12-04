@@ -45,6 +45,10 @@ import type {
 import type { McpServerConfig } from '@moonshot-ai/agent-core-v2/mcpCore/config-schema';
 import type { McpServerConfigView } from '@moonshot-ai/agent-core-v2/mcpCore/configView';
 import type { FullCompactionInput } from '@moonshot-ai/agent-core-v2/agent/fullCompaction/fullCompaction';
+import type {
+  RotateApiKeyInput,
+  RotateApiKeyResult,
+} from '@moonshot-ai/agent-core-v2/agent/keyRotation/keyRotation';
 import type { ISessionScopeHandle } from '@moonshot-ai/agent-core-v2/_base/di/scope';
 import type {
   CreateChildSessionOptions,
@@ -215,6 +219,8 @@ import {
 import {
   fullCompactionInputSchema,
   mcpServerEntrySchema,
+  rotateApiKeyInputSchema,
+  rotateApiKeyResultSchema,
 } from '../src/contract/agent/services.js';
 import {
   createChildSessionOptionsSchema,
@@ -657,6 +663,8 @@ const _getTaskOutputPayload: AssertWire<typeof getTaskOutputPayloadSchema, GetTa
 const _mcpServerEntry: AssertWire<typeof mcpServerEntrySchema, McpServerEntry> = true;
 const _fullCompactionInput: AssertWire<typeof fullCompactionInputSchema, FullCompactionInput> =
   true;
+const _rotateApiKeyInput: AssertWire<typeof rotateApiKeyInputSchema, RotateApiKeyInput> = true;
+const _rotateApiKeyResult: AssertWire<typeof rotateApiKeyResultSchema, RotateApiKeyResult> = true;
 
 const _turnStartedEvent: AssertEngineToWire<typeof turnStartedEventSchema, TurnStartedEvent> = true;
 const _turnEndedEvent: AssertEngineToWire<typeof turnEndedEventSchema, TurnEndedEvent> = true;

@@ -95,6 +95,7 @@ interface SetActiveToolsPayload { readonly names: readonly string[] }
 interface SetModelPayload { readonly model: string }
 interface SetPermissionPayload { readonly mode: PermissionMode }
 interface SetThinkingPayload { readonly level: string }
+interface SetCompactionTriggerRatioPayload { readonly ratio?: number | undefined }
 interface StopTaskPayload { readonly taskId: string; readonly reason?: string }
 interface UndoHistoryPayload { readonly count: number }
 interface UnregisterToolPayload { readonly name: string }
@@ -399,6 +400,7 @@ interface AgentRpcPassthroughAPI {
   runShellCommand: (payload: RunShellCommandPayload) => Promisable<ShellCommandResult>;
   cancelShellCommand: (payload: CancelShellCommandPayload) => void;
   setThinking: (payload: SetThinkingPayload) => void;
+  setCompactionTriggerRatio: (payload: SetCompactionTriggerRatioPayload) => void;
   setModel: (payload: SetModelPayload) => Promisable<SetModelResult>;
   getModel: (payload: EmptyPayload) => string;
   enterPlan: (payload: EmptyPayload) => Promisable<void>;
@@ -2618,6 +2620,8 @@ export class AgentTestContext {
       cancelShellCommand: (payload) =>
         this.get(IAgentShellCommandService).cancel(payload.commandId),
       setThinking: (payload) => this.get(IAgentLoopService).setThinking(payload.level),
+      setCompactionTriggerRatio: (payload) =>
+        this.get(IAgentProfileService).setCompactionTriggerRatio(payload.ratio),
       setModel: (payload) => this.get(IAgentLoopService).setModel(payload.model),
       getModel: () => this.get(IAgentLoopService).getModel(),
       enterPlan: () => this.get(IAgentPlanService).enter(),
@@ -3133,7 +3137,7 @@ function configWithProvider(
     ...config,
     providers: {
       ...config.providers,
-      [providerName]: providerConfigForAlias(provider),
+      [providerName]: { ...config.providers[providerName], ...providerConfigForAlias(provider) },
     },
     models: {
       ...config.models,
