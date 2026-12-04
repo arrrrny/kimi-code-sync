@@ -11,7 +11,11 @@ import {
   isRealUserInput,
 } from '#/agent/contextMemory/compactionHandoff';
 import { ContextApplyCompaction } from '#/agent/contextMemory/contextEvents';
-import { contextFromHistoryEntry, historyFromContextPreservingToolNotes } from '#/agent/loop/history';
+import {
+  contextFromHistoryEntry,
+  historyFromContext,
+  historyFromContextPreservingToolNotes,
+} from '#/agent/loop/history';
 import type { ContextMessage } from '#/agent/contextMemory/types';
 import { ISessionTokenCountingService } from '#/session/tokenCounting/sessionTokenCounting';
 import type { LLMRequestTrace } from '#/agent/loop/requestObservation';
