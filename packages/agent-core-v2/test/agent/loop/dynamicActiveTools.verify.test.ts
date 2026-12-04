@@ -66,6 +66,7 @@ test('keeps turn and operation request tools frozen at the loop-start baseline',
   userTools.unregister('UserMid');
   const signal = new AbortController().signal;
   model.expectCacheBreak('the test sends its own messages through an operation request', { at: 'history' });
+  agent.skipResumeCheck('the last request carries the operation request messages, not the conversation history a resume rebuilds');
   const requester = loop.requesterForModel().with({
     content: { messages: [{ role: 'user', content: [{ type: 'text', text: 'summarize' }] }] },
     profile: { tools: frozenTools },

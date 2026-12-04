@@ -156,8 +156,8 @@ describe.each(PROFILES)('one session with $name', ({ options, roleMetadata, mcp,
     await turn(kap, session.id, 'What happened so far?');
 
     await kap.restart();
-    await runPastTheCompactionTrigger(kap, model, session.id, roleMetadata, handoff);
     if (handoff) model.expectCacheBreak('compaction summary replaces the previous handoff request', { at: 'history' });
+    await runPastTheCompactionTrigger(kap, model, session.id, roleMetadata, handoff);
     await searchDocs(kap, model, session.id, mcp);
     if (roleMetadata) {
       model.script(agent({ prompt: 'look around the workspace', description: 'scout' }), answer('fifth answer'));

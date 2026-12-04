@@ -25,6 +25,7 @@ import {
   type Session,
 } from '@moonshot-ai/kimi-code-sdk';
 import { call, startFakeModel } from '@moonshot-ai/testkit/model';
+import { useKimiServices } from '@moonshot-ai/testkit/vitest';
 import { resetSurveyPopupConfigCache } from '@moonshot-ai/kimi-code-product/session-rating/node';
 import chalk from 'chalk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -669,6 +670,8 @@ afterEach(async () => {
     process.env['EDITOR'] = originalEditor;
   }
 });
+
+useKimiServices();
 
 describe('KimiTUI message flow', () => {
   it('tracks editor shortcut and paste hooks', async () => {
@@ -5034,7 +5037,7 @@ command = "vim"
       type: 'video_url', videoUrl: { url: 'kimi-file://file-expiring-video' },
     });
     const args = (skills as Array<{ args: string }>)[0]!.args;
-    const path = args.match(/Attached video file: (.+?) \(open it with ReadMediaFile\)/)?.[1];
+    const path = args.match(/Attached video file: (.+)$/)?.[1];
     expect(path).toBeDefined();
     expect(await readFile(path!)).toEqual(Buffer.from('example video'));
     expect(driver.state.transcriptEntries).toContainEqual(expect.objectContaining({
@@ -5108,7 +5111,7 @@ command = "vim"
       expect(skills).toEqual([{ name: 'review', args: expect.stringContaining(`Attached ${kind} file:`) }]);
       const args = (skills as Array<{ args: string }>)[0]!.args;
       expect(args).not.toContain(attachment.placeholder);
-      const path = args.match(/Attached (?:image|video) file: (.+?) \(open it with ReadMediaFile\)/)?.[1];
+      const path = args.match(/Attached (?:image|video) file: (.+)$/)?.[1];
       expect(path).toBeDefined();
       expect(await readFile(path!)).toEqual(kind === 'image' ? Buffer.from([0xaa, 0xbb]) : Buffer.from('example video'));
       expect(driver.state.transcriptEntries).toContainEqual(expect.objectContaining({
@@ -6436,7 +6439,7 @@ command = "vim"
       { type: 'image_url', imageUrl: { url: 'kimi-file://file-skill-media' } },
     ]);
     expect(skills[0]?.name).toBe('review');
-    expect(skills[0]?.args).toMatch(/^look Attached image file: .+\.png \(open it with ReadMediaFile\)$/);
+    expect(skills[0]?.args).toMatch(/^look Attached image file: .+\.png$/);
     expect(skills[0]?.args).not.toContain(attachment.placeholder);
     expect(driver.state.transcriptEntries).toContainEqual(
       expect.objectContaining({ kind: 'user', content: text, skillNames: ['review'] }),
@@ -16646,7 +16649,12 @@ describe('activity bar', () => {
 
 describe('KimiTUI session rating survey', () => {
   beforeEach(() => {
+    vi.stubEnv('KIMI_DISABLE_TELEMETRY', undefined);
     resetSurveyPopupConfigCache(clientConfigs);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it.each(['startup', 'switch', 'reload'] as const)(

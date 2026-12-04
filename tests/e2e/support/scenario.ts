@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +9,7 @@ import {
   createTestHome,
   directoryChanges,
   mergeKimiConfig,
+  productRecords,
   snapshotDirectory,
   startFakeMcpHttpServer,
   writeKimiConfig,
@@ -388,7 +389,7 @@ class ScenarioSession {
     ]);
     if (options.git !== undefined) await createGitRepository(home.workspace, { branches: options.git.branches });
     this.gitWorkspace = options.git !== undefined;
-    const model = await startFakeModel();
+    const model = await startFakeModel({ requirePromptCacheKey: true });
     this.model = model;
     let config = mergeKimiConfig(fakeModelConfig(model, options.provider), options.config ?? {});
     await writeKimiConfig(home.dataDir, config);
@@ -796,9 +797,9 @@ class ScenarioSession {
       await testInfo.attach('network-guard', { body: violations.join('\n'), contentType: 'text/plain' });
     }
     if (home === undefined) return;
-    const logs = join(home.dataDir, 'logs');
-    for (const entry of await readdir(logs, { withFileTypes: true }).catch(() => [])) {
-      if (entry.isFile()) await testInfo.attach(`product-log-${entry.name}`, { path: join(logs, entry.name), contentType: 'text/plain' });
+    for (const record of await productRecords(home)) {
+      if ('path' in record) await testInfo.attach(record.name, { path: record.path, contentType: 'text/plain' });
+      else await testInfo.attach(record.name, { body: record.body, contentType: 'text/plain' });
     }
   }
 }

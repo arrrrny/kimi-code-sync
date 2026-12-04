@@ -13,6 +13,7 @@ import {
   IAgentStateService,
   ISessionContext,
   IAppendLogStore,
+  IEventBus,
   IFlagService,
   ISessionIndexMirror,
   logSeed,
@@ -21,6 +22,7 @@ import {
   resolveConfigPath,
   resolveKimiHome,
   resolveLoggingConfig,
+  type ClientKind,
   type Scope,
   type ScopeSeed,
   sessionMediaOriginalsDir,
@@ -34,7 +36,9 @@ import './acp-terminal';
 import { DEFAULT_MODE_ID } from './modes';
 import { AcpServer, type AcpServerOptions, createAcpAgentApp } from './server';
 
-export interface RunAcpServerOptions extends Omit<AcpServerOptions, 'resolveSessionMode'> {
+const ACP_CLIENT_KIND = 'acp' satisfies ClientKind;
+
+export interface RunAcpServerOptions extends Omit<AcpServerOptions, 'resolveSessionMode' | 'resolveMainAgentBus'> {
   readonly homeDir?: string;
   readonly configPath?: string;
   readonly input?: NodeJS.ReadableStream;
@@ -77,6 +81,9 @@ export async function runAcpServerWithStream(
         version: opts.agentInfo?.version ?? '0.0.0',
         platform: 'kimi_code_cli',
       },
+      args: {
+        clientKind: ACP_CLIENT_KIND,
+      },
     },
     [...logSeed(logging), ...(opts.extraSeeds ?? [])],
   );
@@ -115,6 +122,10 @@ export async function runAcpServerWithStream(
       return handle === undefined
         ? undefined
         : sessionMediaOriginalsDir(handle.accessor.get(ISessionContext).sessionDir);
+    },
+    resolveMainAgentBus: (sessionId) => {
+      const session = getLiveSessionById(core.accessor, sessionId);
+      return session?.accessor.get(IAgentLifecycleService).handleOf(MAIN_AGENT_ID)?.accessor.get(IEventBus);
     },
   });
   resolveServer(server);

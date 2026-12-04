@@ -105,6 +105,7 @@ describe('fake Kimi services: session titles', () => {
     hold.release();
 
     expect(await (await pending).json()).toEqual({ title: 'Late title' });
+    await expect(hold.settled()).resolves.toBe('released');
     expect(() => services.verify()).not.toThrow();
   });
 
@@ -119,6 +120,7 @@ describe('fake Kimi services: session titles', () => {
     controller.abort(new Error('client gave up'));
 
     await expect(pending).rejects.toThrow('client gave up');
+    await expect(hold.settled()).resolves.toBe('abandoned');
     expect(services.requests('title')).toHaveLength(1);
     expect(() => services.verify()).not.toThrow();
   });
@@ -360,6 +362,22 @@ describe('fake Remote Control relay', () => {
     socket.close();
   });
 
+  it('abandons a held registration whose client disconnects, without answering it or using the script', async () => {
+    const relay = relayTrack(await startRemoteControlRelay());
+    relay.register(registrationRejected('DEVICE_LIMIT_REACHED', 'too many devices'));
+    const hold = relay.holdNextRegistration();
+    const { socket } = await relaySocket(relay, '/v1/remote/create');
+    socket.send(JSON.stringify({ type: 'register', payload: { device_id: 'device-1', client_version: 'kimi-code/test' } }));
+    await hold.reached();
+
+    socket.close();
+
+    await expect(hold.settled()).resolves.toBe('abandoned');
+    expect(relay.registrations()).toEqual([expect.not.objectContaining({ reply: expect.anything() })]);
+    expect(() => relay.verify()).toThrow(/1 scripted registration reply was never used/);
+    expect(relay.problems()).toEqual([]);
+  });
+
   it('refuses unknown paths, wrong tokens and tunnels without a registration', async () => {
     const relay = relayTrack(await startRemoteControlRelay({ refreshToken: 'refresh' }));
 
@@ -388,5 +406,17 @@ describe('fake Remote Control relay', () => {
     expect(cookie).toBe('rc_session=session-1');
     expect(await listed.json()).toEqual({ devices: [] });
     expect(() => relay.verify()).not.toThrow();
+  });
+});
+
+describe('fake Kimi services: plugin marketplace', () => {
+  it('records a catalog request and answers that no catalog is published', async () => {
+    const services = track(createKimiServices());
+
+    const response = await services.fetch(`${services.baseUrl}/plugins/marketplace`);
+
+    expect(response.status).toBe(404);
+    expect(services.requests().map((request) => request.endpoint)).toEqual(['plugin-marketplace']);
+    expect(() => services.verify()).not.toThrow();
   });
 });

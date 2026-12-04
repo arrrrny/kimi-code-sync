@@ -40,6 +40,7 @@ import type {
 } from './oauthProtocol';
 
 import { Disposable } from '#/_base/di/lifecycle';
+import { Emitter } from '#/_base/event';
 import { LifecycleScope } from '#/app/scopes';
 import { ScopeActivation, registerScopedService } from '#/_base/di/scope';
 import { Error2, ErrorCodes } from '#/errors';
@@ -82,9 +83,12 @@ import {
   IAuthSummaryService,
   IOAuthService,
   IOAuthToolkit,
+  type OAuthIdentityChange,
   type OAuthLoginOptions,
 } from './auth';
 import { IProviderCatalogService } from '#/provider-catalog/providerCatalogService';
+
+import { readUserManagedConfigShape } from './managedConfigShape';
 
 const TERMINAL_RETENTION_MS = 5 * 60 * 1000;
 const DEFAULT_DEVICE_EXPIRES_IN_SEC = 15 * 60;
@@ -111,6 +115,8 @@ interface FlowState {
 export class OAuthService extends Disposable implements IOAuthService {
   declare readonly _serviceBrand: undefined;
   private readonly flows = new Map<string, FlowState>();
+  private readonly identityChanges = this._register(new Emitter<OAuthIdentityChange>());
+  readonly onDidChangeIdentity = this.identityChanges.event;
 
   private refreshChain: Promise<unknown> = Promise.resolve();
 
@@ -128,6 +134,10 @@ export class OAuthService extends Disposable implements IOAuthService {
     this._register(providerService.onDidChangeProviders((event) => {
       this.invalidateFlows(event);
     }));
+  }
+
+  notifyIdentityChanged(change: OAuthIdentityChange): void {
+    this.identityChanges.fire(change);
   }
 
   async startLogin(
@@ -261,6 +271,7 @@ export class OAuthService extends Disposable implements IOAuthService {
         : this.readOAuthRefOptional(provider);
     const result = await this.toolkit.logout(provider, oauthRef);
     this.abortExisting(provider);
+    this.notifyIdentityChanged({ provider, kind: 'logged_out' });
     await this.deprovisionProvider(provider);
     return { logged_out: true, provider: result.providerName };
   }
@@ -394,6 +405,7 @@ export class OAuthService extends Disposable implements IOAuthService {
         });
         warnings.push(`Failed to refresh model catalog: ${reason}`);
       }
+      this.notifyIdentityChanged({ provider, kind: 'authenticated' });
       if (!publishedCatalogInvalidation) {
         this.events.publish(
           new ModelCatalogChanged({
@@ -451,7 +463,7 @@ export class OAuthService extends Disposable implements IOAuthService {
       finish();
       throw error;
     }
-    const current = this.readUserConfigShape();
+    const current = readUserManagedConfigShape(this.config);
     const provider = current.providers[KIMI_CODE_PROVIDER_NAME];
     if (!isOAuthCatalogProvider(provider)) {
       return finish();
@@ -480,7 +492,7 @@ export class OAuthService extends Disposable implements IOAuthService {
       }
 
       await this.config.reload();
-      const fresh = this.readUserConfigShape();
+      const fresh = readUserManagedConfigShape(this.config);
       const freshProvider = fresh.providers[KIMI_CODE_PROVIDER_NAME];
       if (!isOAuthCatalogProvider(freshProvider)) {
         return finish();
@@ -545,24 +557,6 @@ export class OAuthService extends Disposable implements IOAuthService {
       this.events.publish(new ModelCatalogChanged({ payload: result }));
     }
     return result;
-  }
-
-  private readUserConfigShape(): ManagedKimiConfigShape {
-    const providers =
-      this.config.inspect<Record<string, ProviderConfig>>(PROVIDERS_SECTION).userValue ?? {};
-    const models = this.config.inspect<Record<string, ModelRecord>>(MODELS_SECTION).userValue ?? {};
-    const services =
-      this.config.inspect<ManagedKimiConfigShape['services']>(SERVICES_SECTION).userValue;
-    const defaultModel = this.config.inspect<string>(DEFAULT_MODEL_SECTION).userValue;
-    const thinking =
-      this.config.inspect<ManagedKimiConfigShape['thinking']>(THINKING_SECTION).userValue;
-    return {
-      providers: { ...providers } as ManagedKimiConfigShape['providers'],
-      models: { ...models } as ManagedKimiConfigShape['models'],
-      services: services === undefined ? undefined : { ...services },
-      defaultModel,
-      thinking: thinking === undefined ? undefined : { ...thinking },
-    };
   }
 
   getRegion(): KimiRegion {
@@ -655,8 +649,11 @@ export class OAuthService extends Disposable implements IOAuthService {
 
   private async provisionAfterSuccess(state: FlowState): Promise<void> {
     try {
+      if (this.flows.get(state.provider) !== state) return;
+      this.notifyIdentityChanged({ provider: state.provider, kind: 'logged_out' });
       await this.provisionProvider(state.provider, state.oauthRef, state.loginBaseUrl);
       if (this.flows.get(state.provider) !== state) return;
+      this.notifyIdentityChanged({ provider: state.provider, kind: 'authenticated' });
       if (state.provider === KIMI_CODE_PROVIDER_NAME) {
         await this.refreshOAuthProviderModelsBestEffort(state.provider);
       }
@@ -701,7 +698,7 @@ export class OAuthService extends Disposable implements IOAuthService {
 
   private async deprovisionProvider(provider: string): Promise<void> {
     if (provider !== KIMI_CODE_PROVIDER_NAME) return;
-    const next = structuredClone(this.readUserConfigShape());
+    const next = structuredClone(readUserManagedConfigShape(this.config));
     const cleanup = clearManagedKimiCodeConfig(next);
     if (
       !cleanup.removedProvider &&

@@ -51,6 +51,7 @@ const KIMI_CONFIG_DOMAINS = [
   'environments',
   'telemetry',
   'disableFeedbackSurvey',
+  'updateChannel',
 ] as const;
 
 /** Sections whose all-optional v2 schema materializes an empty `{}` default; see {@link resolvedConfigToKimiConfig}. */

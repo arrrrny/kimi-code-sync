@@ -509,7 +509,6 @@ export function projectContext(
         break;
       default: {
         const _exhaustive: never = rec;
-        void _exhaustive;
         break;
       }
     }

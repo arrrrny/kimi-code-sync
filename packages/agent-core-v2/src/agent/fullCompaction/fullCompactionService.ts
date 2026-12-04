@@ -11,16 +11,19 @@ import {
   isRealUserInput,
 } from '#/agent/contextMemory/compactionHandoff';
 import { ContextApplyCompaction } from '#/agent/contextMemory/contextEvents';
-import { contextFromHistoryEntry, historyFromContext } from '#/agent/loop/history';
+import {
+  contextFromHistoryEntry,
+  historyFromContext,
+  historyFromContextPreservingToolNotes,
+} from '#/agent/loop/history';
 import type { ContextMessage } from '#/agent/contextMemory/types';
 import { ISessionTokenCountingService } from '#/session/tokenCounting/sessionTokenCounting';
 import type { LLMRequestTrace } from '#/agent/loop/requestObservation';
 import { llmErrorName, llmErrorRequestId, type LlmOutcome } from '@moonshot-ai/core/llm/response';
 import { retryBackoffDelay, sleepForRetry } from '#/_base/utils/retry';
 import { IAgentLoopService, type LoopErrorContext } from '#/agent/loop/loop';
+import { onCoreTurnLifecycle } from '#/agent/loop/coreLoopEvent';
 import { ILogService } from '#/_base/log/log';
-import { TurnStarted } from '#/agent/loop/turnEvents';
-import { TurnEnded } from '#/agent/loop/turnOps';
 import { isAbortError } from '#/_base/utils/abort';
 import { IAgentProfileService, type ProfileModelContext } from '#/agent/profile/profile';
 import { CompactionConfigChanged, WarningIssued } from '#/agent/profile/profileOps';
@@ -207,11 +210,11 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
       ),
     );
     this._register(
-      this.eventBus.subscribe(TurnStarted, () => this.resetForTurn()),
-    );
-    this._register(
-      this.eventBus.subscribe(TurnEnded, () => {
-        this.activeTurnId = undefined;
+      onCoreTurnLifecycle(this.eventBus, {
+        onStarted: () => this.resetForTurn(),
+        onEnded: () => {
+          this.activeTurnId = undefined;
+        },
       }),
     );
     this._register(
@@ -688,7 +691,6 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
         throw compactionCancelledReason(active);
       }
       const { contextSummary: _contextSummary, ...eventResult } = result;
-      void _contextSummary;
       void this.dispatcher.dispatch(
         new CompactionCompleted({ agentId: this.agent.agentId, result: eventResult }),
       );
@@ -871,7 +873,7 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
             effectiveMaxOutputSize,
           );
           const outcome = await requester.with({
-            content: { messages: historyFromContext(messages), usedTokens: usedContextTokens },
+            content: { messages: historyFromContextPreservingToolNotes(messages), usedTokens: usedContextTokens },
             attributes: {
               kind: 'compaction',
               turnId: active.originTurnId,
@@ -1050,7 +1052,7 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
         message: (message) => this.tokenCounting.estimateMessage(message),
         messages: (messages) => this.tokenCounting.estimateMessages(messages),
       });
-      if (!this.loopService.replaceHistory(historyFromContext(compacted.messages), 'compaction', () => {
+      if (!this.loopService.replaceHistory(historyFromContextPreservingToolNotes(compacted.messages), 'compaction', () => {
         void this.dispatcher.dispatch(new ContextApplyCompaction({
           agentId: this.agent.agentId,
           summary: compacted.summary,
@@ -1075,7 +1077,6 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
         throw new Error2(ErrorCodes.INTERNAL, 'Loop rejected compacted history');
       }
       const { messages: _messages, ...result } = compacted;
-      void _messages;
       const resultWithHandoff: typeof result & { handoffPath?: string } = result;
       if (handoff !== undefined) resultWithHandoff.handoffPath = handoff.path;
 

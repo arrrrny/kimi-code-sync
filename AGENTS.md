@@ -138,6 +138,23 @@ mcp__claude_context__search_code(query="what you're looking for", path="/absolut
 
 **Indexing:** If search fails with "not indexed", run `mcp__claude_context__index_codebase(path="/absolute/path")` first, then retry.
 
+- 读代码优先用 `rg` / `rg --files`。
+- 设计改动时，先遵循现有的边界和局部写法。
+- lint 报错要在代码里修。不要为了跑通而加禁用指令、修改 `.oxlintrc.json` 或 `.oxlintrc.ratchet.json`、重写 lint 快照，或者调高 `scripts/checks/baselines/` 里的棘轮基线；如果某条规则不适合你的情况，停下来报告。确实需要的禁用指令，要写明规则名，并在 ` -- ` 后面写原因。改 `.oxlintrc.json` 会被 `scripts/checks/guards.mjs` 发现，新增违规会被 `scripts/checks/ratchet.mjs` 拦住，`.oxlintrc.ratchet.json` 关掉或改动 `.oxlintrc.json` 的规则时它也会报错；`.oxlintrc.ratchet.json` 的其他改动和基线文件的改动，只能靠评审发现。
+- `.oxlintrc.ratchet.json` 里的规则在现有代码中已有违规，按文件冻结在 `scripts/checks/baselines/oxlint-ratchet.json`。新代码不能增加违规；修掉现有违规后，运行 `node scripts/checks/ratchet.mjs --update` 降低基线。`pnpm lint` 只用这份配置跑一遍 oxlint：`.oxlintrc.json` 的规则报 error，必须没有发现；这份配置加的规则一律写 `warn`，发现数与基线对比。
+- 不要运行 `pnpm lint:fix`：oxlint 的有些自动修复会改变行为（例如 `unicorn/no-unnecessary-await` 会删掉一个 `await`，后面代码的执行时机就变了）。
+- 在公开文本和测试数据里，用中性的占位符（例如 `example.com`、`example.test` 和 `YOUR_API_KEY`）替换真实的内部标识。开 PR 之前，请一个只读 agent 审查 diff，看有没有和具体环境相关的内部标识。
+- 创建 PR 时，用 `write-pr` 技能（`.agents/skills/write-pr/SKILL.md`）写 PR 描述。PR 标题必须用 Conventional Commit 格式，例如 `chore: remove legacy format commands`（由 `.github/workflows/pr-title-checker.yml` 检查）。
+- AI agent 创建或更新 PR 时，要填写 `.github/pull_request_template.md`：关联相关 issue 或说明问题，再描述改了什么。不要留下占位文字，也不要只给出泛泛的 diff 摘要。
+- 不要提交含糊的、AI 生成的 PR 文字。提交 PR 的人类作者必须足够理解这个改动，能讲清代码、边界情况，以及为什么这个做法适合这个仓库。
+- 完成任务后、提交 PR 之前，必须运行 `gen-changesets` 技能（见 `.agents/skills/gen-changesets/SKILL.md`），按它的规则在 `.changeset/` 下生成 changeset。
+- CLI、桌面端或 VS Code 扩展有用户可感知的变化时，按产品各写一句简短的英文 changeset。库源码改动按技能规则写技术条目，纯文档、测试和忽略包的处理见该技能。
+- 生成 changeset 时，**绝不**自行决定 `major` 版本升级：先停下来说明理由，得到用户明确确认后再做；默认用 `minor`，其次用 `patch`。见 `.agents/skills/gen-changesets/SKILL.md`。
+- 导入优先用 `import ... from '#/...'`，它和 `import ... from '@/...'` 的作用相同。
+- 不要提交临时的草稿或探索性文件。永远不要暂存：
+  - agent 的工作笔记，或交接、总结文档（例如 `HANDOVER-*.md`、`HANDOFF-*.md`、`handoff.md`）。
+  - 临时的 UI/UX 原型或设计稿（例如仓库根目录或 `design/` 目录下的 `*-designs.html`、`*-mockup.html`、`*-demo(s).html`）。唯一应该被跟踪的 `.html` 文件，是 Vite 的 `index.html` 入口。
+
 ## 📚 Zread Wiki — Check First
 
 **Before diving into source code, check if a zread wiki exists for this project:**

@@ -2734,6 +2734,14 @@
                 "type": "boolean"
               },
               "thinking": {},
+              "update_channel": {
+                "enum": [
+                  "latest",
+                  "canary",
+                  "stable"
+                ],
+                "type": "string"
+              },
               "warnings": {
                 "items": {
                   "additionalProperties": false,
@@ -7300,6 +7308,14 @@
                     "type": "boolean"
                   },
                   "thinking": {},
+                  "update_channel": {
+                    "enum": [
+                      "latest",
+                      "canary",
+                      "stable"
+                    ],
+                    "type": "string"
+                  },
                   "yolo": {
                     "type": "boolean"
                   }
@@ -23331,6 +23347,11 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "batch_count": {
+                    "maximum": 256,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
                   "delete_branch": {
                     "type": "boolean"
                   },

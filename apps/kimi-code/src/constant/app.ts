@@ -1,4 +1,4 @@
-import { ErrorCodes, type HostUiCapability } from '@moonshot-ai/kimi-code-sdk';
+import { ErrorCodes, type ClientKind, type HostUiCapability } from '@moonshot-ai/kimi-code-sdk';
 
 import { currentKimiManagedRuntimeAuth, currentKimiProfile } from '#/utils/region';
 
@@ -8,6 +8,7 @@ export const PROCESS_NAME = 'kimi-code';
 
 export const CLI_USER_AGENT_PRODUCT = 'kimi-code-cli';
 export const CLI_MSH_PLATFORM = 'kimi_code_cli';
+export const CLI_CLIENT_KIND = 'cli' satisfies ClientKind;
 export const CLI_UI_MODE = 'shell';
 export const TUI_HOST_UI_CAPABILITIES: readonly HostUiCapability[] = ['update_panel'];
 export const WEB_UI_MODE = 'web';
@@ -68,6 +69,9 @@ export function kimiCodeCdnLatestJsonUrl(): string {
 }
 export function kimiCodeCdnCanaryChannelUrl(): string {
   return `${kimiCodeCdnBase()}/channels/canary.json`;
+}
+export function kimiCodeCdnStableChannelUrl(): string {
+  return `${kimiCodeCdnBase()}/channels/stable.json`;
 }
 export function kimiCodeCdnBinariesBase(): string {
   return `${kimiCodeCdnBase()}/binaries`;

@@ -52,6 +52,7 @@ import {
   type WindowSize,
 } from '../support/verbs';
 import { productEnv } from './environment';
+import { mayRead, pinnedProvesSent, rowsSince, squash } from './tui-evidence';
 import { offlineStubs } from './offline';
 import { loadNodePty } from './terminal-process';
 
@@ -79,6 +80,8 @@ const KITTY_LEGACY_RELEASES: Readonly<Record<string, string>> = {
   '\x1b[B': '\x1b[1;1:3B',
   '\x1b[C': '\x1b[1;1:3C',
   '\x1b[D': '\x1b[1;1:3D',
+  '\x1b[5~': '\x1b[5;1:3~',
+  '\x1b[1;5F': '\x1b[1;5:3F',
 };
 const KITTY_SEQUENCE_LONGEST = 16;
 const KITTY_KEYS: Readonly<Record<string, { readonly code: number; readonly modifiers: number }>> = {
@@ -93,6 +96,8 @@ const KITTY_KEYS: Readonly<Record<string, { readonly code: number; readonly modi
 };
 const BEGIN_FRAME = '\x1b[?2026h';
 const END_FRAME = '\x1b[?2026l';
+const CLEAR_SCREEN = '\x1b[2J';
+const INPUT_BARRIER = 'x';
 const TERMINAL_ESCAPE = /\x1b(?:\[[0-9;?]*[ -/]*[@-~]|[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)|(?![[\]PX^_])[@-Z\\-_])/g;
 const INCOMPLETE_ESCAPE = /\x1b(?:\[[0-9;?]*[ -/]*|[\]PX^_][^\x07\x1b]*\x1b?)?$/;
 const RESTORED_MODES = ['icanon', 'echo'] as const;
@@ -111,6 +116,7 @@ const KEYS = {
   reject: '3',
   rejectWithFeedback: '4',
   toggleDetails: '\x0f',
+  backspace: '\x7f',
   pageUp: '\x1b[5~',
   scrollToBottom: '\x1b[1;5F',
   queue: '\x11',
@@ -144,6 +150,7 @@ const READ_GROUP_PENDING = 'reading…';
 const READ_GROUP_FAILED = 'failed';
 const TURN_COMPLETED = 'Worked for ';
 const TURN_STOPPED = 'Interrupted by user';
+const BACKGROUND_WORK = /\[\d+ (?:tasks?|agents?) running\]/g;
 const DIFF_ROW = /^\d+ ([+-]) (.*)$/;
 const TURN_FAILED = 'Error: [';
 const FAILURE_CODE_END = '] ';
@@ -369,19 +376,23 @@ interface ShownGroup {
 
 type IsGroup = (block: Block) => boolean;
 
+interface ReadingView {
+  readonly isGroup: IsGroup;
+  whole(shown: Screen, reached: (page: Screen) => boolean): Promise<Screen>;
+}
+
 interface GroupedRead {
   readonly path: string;
   readonly status: ToolStatus | undefined;
 }
 
 interface Turn {
-  readonly stopped: number;
-  readonly failed: number;
+  readonly since: Screen;
 }
 
 interface QueuedMessage {
   readonly text: string;
-  readonly sentBefore: number;
+  readonly since: Screen;
 }
 
 type Settled<T> = { readonly found: T } | { readonly over: Screen };
@@ -416,10 +427,6 @@ function paste(text: string): string {
   return `\x1b[200~${text}\x1b[201~`;
 }
 
-function squash(text: string): string {
-  return text.replaceAll(/\s+/g, '');
-}
-
 function screenOf(rows: readonly string[], viewport: readonly string[]): Screen {
   const lines = rows.map((row) => row.trim());
   const startedSession = lines.findLast((line) => line.startsWith(NEW_SESSION_NOTICE));
@@ -438,7 +445,7 @@ function screenOf(rows: readonly string[], viewport: readonly string[]): Screen 
   if (editor < 0) return { ...frame, input: 'none', transcript: rows, status: [], panel: [] };
   const gap = lines.findLastIndex((line, index) => index < editor && line === '');
   const belowGap = rows.slice(gap + 1, editor);
-  const transcriptReachesEditor = belowGap.some(startsEntry) && !belowGap.some((row) => ACTIVITY.test(row.trim()));
+  const transcriptReachesEditor = belowGap.some((row) => startsEntry(row) || row.trim().startsWith(SESSION_RESUMED)) && !belowGap.some((row) => ACTIVITY.test(row.trim()));
   const statusStart = transcriptReachesEditor ? editor : gap + 1;
   return { ...frame, input: 'editor', transcript: rows.slice(0, statusStart), status: lines.slice(statusStart, editor), panel: [] };
 }
@@ -643,6 +650,20 @@ function notices(screen: Screen, text: string): number {
     if (!inUserMessage) rows.push(row);
   }
   return squash(rows.join('\n')).split(squash(text)).length - 1;
+}
+
+function scrolledTranscript(screen: Screen): readonly string[] {
+  return screen.transcript.slice(1).map((row) => row.trimEnd());
+}
+
+function pinnedMessage(screen: Screen): string | undefined {
+  const row = screen.transcript[0] ?? '';
+  return row.startsWith(`${ENTRY_INDENT}${USER_MARK} `) ? row.trim().slice(USER_MARK.length).trim() : undefined;
+}
+
+function latestUserMessage(screen: Screen): string | undefined {
+  const scrolled = blocksOf({ ...screen, transcript: scrolledTranscript(screen) });
+  return scrolled.findLast((block) => block.mark === USER_MARK)?.text ?? pinnedMessage(screen);
 }
 
 function userMessages(screen: Screen, text: string): number {
@@ -857,6 +878,14 @@ function showsActivity(screen: Screen): boolean {
   return screen.status.some((line) => ACTIVITY.test(line));
 }
 
+function backgroundWork(screen: Screen): string | undefined {
+  const lines = screen.viewport.map((row) => row.trim());
+  const bottom = lines.findLastIndex((line) => EDITOR_BOTTOM.test(line));
+  if (bottom < 0) return undefined;
+  const badges = lines.slice(bottom + 1).flatMap((line) => line.match(BACKGROUND_WORK) ?? []);
+  return badges.length > 0 ? badges.join(' ') : undefined;
+}
+
 function queuedMessages(screen: Screen): string[] {
   return screen.status.filter((line) => line.startsWith(QUEUED_ITEM)).map((line) => line.slice(QUEUED_ITEM.length));
 }
@@ -922,9 +951,12 @@ function noGroups(): boolean {
   return false;
 }
 
-function groupsBesides(collapsed: Screen): IsGroup {
-  const marked = new Set(blocksOf(collapsed).filter((block) => block.mark === DONE_MARK).map((block) => block.head));
-  return (block) => block.mark === DONE_MARK && isGroupTitle(block.head) && !marked.has(block.head);
+const PLAIN_VIEW: ReadingView = { isGroup: noGroups, whole: (shown) => Promise.resolve(shown) };
+
+function markedHeads(screen: Screen): string[] {
+  return blocksOf(screen)
+    .filter((block) => block.mark === DONE_MARK)
+    .map((block) => block.head);
 }
 
 function shownGroups(blocks: readonly Block[], isGroup: IsGroup): ShownGroup[] {
@@ -989,8 +1021,12 @@ function memberStatus(group: ShownGroup, member: GroupMember, tool: Exclude<Grou
   const alike = group.members.filter((other) => other.tool !== undefined && GROUPED_TOOLS[other.tool].noun === kind.noun && GROUPED_TOOLS[other.tool].past === kind.past);
   const { working, counted } = kindProgress(group, kind);
   if (working) return alike.length === 1 || GROUP_ELAPSED.test(suffix) ? 'running' : undefined;
-  const expected = kind.distinct ? new Set(alike.map((other) => other.head.slice(GROUPED_TOOLS[other.tool ?? tool].row.length))).size : alike.length;
+  const expected = kind.distinct ? new Set(alike.map((other) => memberPath(other, other.tool ?? tool))).size : alike.length;
   return counted === expected ? 'done' : undefined;
+}
+
+function memberPath(member: GroupMember, tool: GroupedTool): string {
+  return member.head.slice(GROUPED_TOOLS[tool].row.length + 1).split(GROUP_SUFFIX)[0] ?? '';
 }
 
 function waitOutcomeOf(group: ShownGroup, member: GroupMember): WaitOutcome | 'running' | undefined {
@@ -1125,6 +1161,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
   private size: WindowSize;
   private fullRedraws = 0;
   private screenClears = 0;
+  private clearTail = '';
   private redrawTail = '';
   private frames = 0;
   private frameTail = '';
@@ -1215,15 +1252,16 @@ class TuiDriver implements SurfaceDriver<'tui'> {
 
   async expectTranscript(text: string): Promise<void> {
     if (this.fullscreen) {
-      await this.inExpandedView(async (isGroup) => {
-        const settled = await this.settle(`${JSON.stringify(text)} in the conversation`, (screen) => (transcriptCount(screen, text, isGroup) > 0 ? screen : undefined));
+      await this.inExpandedView(async (view) => {
+        const counted = (screen: Screen): Screen | undefined => (transcriptCount(screen, text, view.isGroup) > 0 ? screen : undefined);
+        const settled = await this.settleConversation(`${JSON.stringify(text)} in the conversation`, counted, async (shown) => counted(await view.whole(shown, showsConversationStart)));
         const shown = 'over' in settled ? settled.over : settled.found;
-        const screen = this.turnOver(shown) ? await this.readAcrossPages(shown, showsConversationStart) : shown;
-        this.checkTranscriptCount(text, screen, shown, isGroup);
+        const screen = this.turnOver(shown) ? await view.whole(shown, showsConversationStart) : shown;
+        this.checkTranscriptCount(text, screen, shown, view.isGroup);
       });
       return;
     }
-    const settled = await this.settle(`${JSON.stringify(text)} in the conversation`, (screen) => (transcriptCount(screen, text) > 0 ? screen : undefined));
+    const settled = await this.settleConversation(`${JSON.stringify(text)} in the conversation`, (screen) => (transcriptCount(screen, text) > 0 ? screen : undefined));
     const screen = 'over' in settled ? settled.over : settled.found;
     this.checkTranscriptCount(text, screen, screen, noGroups);
   }
@@ -1240,12 +1278,14 @@ class TuiDriver implements SurfaceDriver<'tui'> {
 
   async expectNotice(text: string): Promise<void> {
     const settled = await this.settle(`a notice showing ${JSON.stringify(text)}`, (screen) => (notices(screen, text) > 0 ? screen : undefined));
-    if ('over' in settled) {
-      throw this.failure(`expectNotice() found no notice showing ${JSON.stringify(text)} in the transcript. It shows:\n${settled.over.transcript.join('\n')}`, settled.over);
+    const shown = 'over' in settled ? settled.over : settled.found;
+    const screen = this.fullscreen && this.turnOver(shown) ? await this.readAcrossPages(shown, showsConversationStart) : shown;
+    const times = notices(screen, text);
+    if (times === 0) {
+      throw this.failure(`expectNotice() found no notice showing ${JSON.stringify(text)} in the transcript. It shows:\n${screen.transcript.join('\n')}`, shown);
     }
-    const times = notices(settled.found, text);
     if (times > 1) {
-      throw this.failure(`expectNotice() found ${times} notices showing ${JSON.stringify(text)}; it must appear exactly once.\n${settled.found.transcript.join('\n')}`, settled.found);
+      throw this.failure(`expectNotice() found ${times} notices showing ${JSON.stringify(text)}; it must appear exactly once.\n${screen.transcript.join('\n')}`, shown);
     }
   }
 
@@ -1253,13 +1293,11 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     const before = await this.read();
     if (!this.turnOver(before)) throw this.failure('compact() needs an idle product: a turn is running, a message is queued or an approval is pending.', before);
     this.queued = [];
-    const done = compactionNotices(before, COMPACTION_DONE);
-    const cancelled = compactionNotices(before, COMPACTION_CANCELLED);
     this.write(paste(COMPACT_COMMAND));
     this.write(KEYS.enter);
     const outcome = await this.wait('the CLI to finish compacting the context', (screen) => {
-      if (compactionNotices(screen, COMPACTION_CANCELLED) > cancelled) return 'cancelled' as const;
-      return compactionNotices(screen, COMPACTION_DONE) > done && this.turnOver(screen) ? ('done' as const) : undefined;
+      if (this.appeared(before, screen, (shown) => compactionNotices(shown, COMPACTION_CANCELLED))) return 'cancelled' as const;
+      return this.appeared(before, screen, (shown) => compactionNotices(shown, COMPACTION_DONE)) && this.turnOver(screen) ? ('done' as const) : undefined;
     });
     if (outcome === 'cancelled') throw this.failure('compact() saw the compaction cancelled.', await this.read());
   }
@@ -1405,11 +1443,21 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     }
     const failed = resumeFailures(await this.read());
     this.write(KEYS.enter);
+    const firstPrompt = firstPromptOf(title);
     const outcome = await this.wait(`the terminal UI to resume session ${target.id} and show ${JSON.stringify(title)} in its conversation`, (screen) => {
       if (resumeFailures(screen) > failed) return 'failed' as const;
-      return screen.input === 'editor' && resumedSession(screen, target.id) && userMessages(screen, firstPromptOf(title)) > 0 ? ('resumed' as const) : undefined;
+      if (screen.input !== 'editor' || !resumedSession(screen, target.id)) return undefined;
+      if (userMessages(screen, firstPrompt) > 0) return 'resumed' as const;
+      return this.fullscreen ? ('scrolled' as const) : undefined;
     });
     if (outcome === 'failed') throw this.failure(`openSession() picked ${JSON.stringify(title)}, but the terminal UI could not resume it.`, await this.read());
+    if (outcome === 'scrolled') {
+      const resumed = await this.read();
+      const whole = await this.readAcrossPages(resumed, showsConversationStart);
+      if (userMessages(whole, firstPrompt) === 0) {
+        throw this.failure(`openSession() resumed session ${target.id}, but its conversation does not show ${JSON.stringify(firstPrompt)}. It shows:\n${conversationEntries(whole)}`, resumed);
+      }
+    }
     this.turn = undefined;
     this.queued = [];
     this.recalled = undefined;
@@ -1451,7 +1499,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     this.assertEmptyInput('init()', before);
     const runs = rowsShowing(before, INIT_RUN, false);
     const failures = commandFailures(before);
-    this.turn = { stopped: statusLines(before, TURN_STOPPED), failed: statusLines(before, TURN_FAILED) };
+    this.turn = { since: before };
     this.queued = [];
     this.recalled = undefined;
     this.write(paste(INIT_COMMAND));
@@ -1478,16 +1526,14 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     const before = await this.read();
     if (!this.turnOver(before)) throw this.failure('addDir() needs an idle product: a turn is running, a message is queued or an approval is pending.', before);
     this.assertEmptyInput('addDir()', before);
-    const added = commandNoteCount(before, ADD_DIR_ADDED);
-    const refused = commandNoteCount(before, COMMAND_ERROR);
     this.write(paste(`${ADD_DIR_COMMAND} ${path}`));
     this.write(KEYS.enter);
     await this.wait(`the CLI to ask whether to add ${JSON.stringify(path)}, with "Yes, for this session" selected`, (screen) => (showsAddDirChoice(screen, path) ? true : undefined));
     this.write(KEYS.enter);
     const outcome = await this.wait(`the CLI to report ${JSON.stringify(path)} as added`, (screen) => {
       if (screen.input !== 'editor') return undefined;
-      if (commandNoteCount(screen, COMMAND_ERROR) > refused) return 'refused' as const;
-      return commandNoteCount(screen, ADD_DIR_ADDED) > added ? ('added' as const) : undefined;
+      if (this.appeared(before, screen, (shown) => commandNoteCount(shown, COMMAND_ERROR))) return 'refused' as const;
+      return this.appeared(before, screen, (shown) => commandNoteCount(shown, ADD_DIR_ADDED)) ? ('added' as const) : undefined;
     });
     const screen = await this.read();
     if (outcome === 'refused') throw this.failure(`addDir() saw the CLI refuse to add ${JSON.stringify(path)}.`, screen);
@@ -1504,9 +1550,10 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     const screen = await this.read();
     const drawn = drawnWidth(screen);
     if (drawn === undefined) throw this.failure('resize() needs the input box or a panel on screen to tell when the CLI has redrawn.', screen);
-    const redraws = this.fullRedraws;
+    const clears = (): number => (this.fullscreen ? this.screenClears : this.fullRedraws);
+    const before = clears();
     const received = this.received;
-    const redrawn = (): boolean => (process.platform === 'win32' ? this.received > received : this.fullRedraws > redraws);
+    const redrawn = (): boolean => (process.platform === 'win32' ? this.received > received : clears() > before);
     this.terminal.resize(to.columns, to.rows);
     this.pty.resize(to.columns, to.rows);
     this.size = size;
@@ -1614,29 +1661,33 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       throw this.failure('undo() needs an idle product: the terminal UI refuses /undo while a turn runs, a message is queued or an approval is pending.', screen);
     }
     this.assertEmptyInput('undo()', screen);
-    const latest = blocksOf(screen).findLast((block) => block.mark === USER_MARK);
+    const latest = this.fullscreen ? latestUserMessage(screen) : blocksOf(screen).findLast((block) => block.mark === USER_MARK)?.text;
     if (latest === undefined) throw this.failure('undo() found no user message to withdraw.', screen);
-    const shown = userMessages(screen, latest.text);
+    const shown = userMessages(screen, latest);
     this.write(paste('/undo'));
     this.write(KEYS.enter);
     await this.wait('the terminal UI to list the prompts it can undo', (current) => (current.text.includes(UNDO_PICKER) ? true : undefined));
     this.write(KEYS.enter);
-    const outcome = await this.wait(`the user message ${JSON.stringify(latest.head)} to leave the transcript and come back to the input box`, (current) => {
+    const outcome = await this.wait(`the user message ${JSON.stringify(latest.split('\n')[0])} to leave the transcript and come back to the input box`, (current) => {
       if (current.text.includes(UNDO_FAILED)) return 'failed' as const;
-      return !current.text.includes(UNDO_PICKER) && userMessages(current, latest.text) < shown && (composerText(current) ?? '') !== '' ? ('undone' as const) : undefined;
+      const restored = composerText(current) ?? '';
+      if (current.text.includes(UNDO_PICKER) || restored === '') return undefined;
+      const undone = this.fullscreen
+        ? mayRead(latest, restored) && scrolledTranscript(current).join('\n') !== scrolledTranscript(screen).join('\n')
+        : userMessages(current, latest) < shown;
+      return undone ? ('undone' as const) : undefined;
     });
     if (outcome === 'failed') throw this.failure('undo() picked the latest prompt, but the terminal UI could not undo it.', await this.read());
     this.recalled = undefined;
   }
 
   private async enter(text: string, screen: Screen): Promise<void> {
-    const shown = userMessages(screen, text);
-    this.turn = { stopped: statusLines(screen, TURN_STOPPED), failed: statusLines(screen, TURN_FAILED) };
+    this.turn = { since: screen };
     this.queued = [];
     this.recalled = undefined;
     this.write(KEYS.enter);
     await this.wait(`the user message ${JSON.stringify(text)} to appear in the transcript`, (current) =>
-      userMessages(current, text) > shown ? true : undefined,
+      this.sentMessage(screen, current, text) ? true : undefined,
     );
   }
 
@@ -1654,7 +1705,6 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     if (queuedMessages(screen).includes(text)) {
       throw this.failure(`queue() found ${JSON.stringify(text)} already in the queue; queue each message once.`, screen);
     }
-    const sentBefore = userMessages(screen, text);
     this.write(paste(text));
     this.write(KEYS.queue);
     const settled = await this.settle(`the message ${JSON.stringify(text)} to wait in the queue`, (current) => {
@@ -1664,7 +1714,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     if ('over' in settled) {
       throw this.failure(`queue() did not see ${JSON.stringify(text)} in the queue before the turn ended.`, settled.over);
     }
-    this.queued.push({ text, sentBefore });
+    this.queued.push({ text, since: screen });
     if (settled.found === 'cut') {
       throw this.failure(`queue() put ${JSON.stringify(text)} in the queue, but the queue cuts it short to fit one line; queue a shorter message.`, await this.read());
     }
@@ -1680,12 +1730,11 @@ class TuiDriver implements SurfaceDriver<'tui'> {
         screen,
       );
     }
-    const shown = userMessages(screen, text);
     this.write(paste(text));
     this.write(KEYS.steer);
     this.steered.push(text);
     const settled = await this.settle(`the message ${JSON.stringify(text)} to reach the running turn`, (current) =>
-      userMessages(current, text) > shown && !queuedMessages(current).includes(text) ? true : undefined,
+      this.sentMessage(screen, current, text) && !queuedMessages(current).includes(text) ? true : undefined,
     );
     if ('over' in settled) {
       throw this.failure(`steer() did not see ${JSON.stringify(text)} reach the turn before it ended.`, settled.over);
@@ -1784,11 +1833,10 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       );
     }
     const text = queued[0] ?? '';
-    const shown = userMessages(screen, text);
     this.write(KEYS.steer);
     this.steered.push(text);
     const settled = await this.settle(`the queued message ${JSON.stringify(text)} to reach the running turn`, (current) =>
-      userMessages(current, text) > shown && queuedMessages(current).length === 0 ? true : undefined,
+      this.sentMessage(screen, current, text) && queuedMessages(current).length === 0 ? true : undefined,
     );
     if ('over' in settled) throw this.failure(`steerQueued() did not see ${JSON.stringify(text)} reach the turn before it ended.`, settled.over);
     this.queued = this.queued.filter((message) => message.text !== text);
@@ -1805,7 +1853,6 @@ class TuiDriver implements SurfaceDriver<'tui'> {
 
   async rejectWithFeedback(feedback: string): Promise<void> {
     const screen = await this.pendingApproval('rejectWithFeedback()');
-    const rejected = statusLines(screen, REJECTED);
     this.write(KEYS.rejectWithFeedback);
     await this.wait('the approval to ask for feedback', (screen) => (screen.viewport.some((row) => row.trim() === FEEDBACK_HINT) ? true : undefined));
     this.write(paste(feedback));
@@ -1813,7 +1860,9 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       screen.viewport.some((row) => row.includes(FEEDBACK_CHOICE) && squash(row).endsWith(squash(feedback))) ? true : undefined,
     );
     this.write(KEYS.enter);
-    const answered = await this.wait('the transcript to record the rejection', (screen) => (statusLines(screen, REJECTED) > rejected ? screen : undefined));
+    const answered = await this.wait('the transcript to record the rejection', (current) =>
+      this.appeared(screen, current, (shown) => statusLines(shown, REJECTED)) ? current : undefined,
+    );
     const note = rejectionNote(answered);
     if (!note.endsWith(`— "${feedback}"`)) {
       throw this.failure(`rejectWithFeedback() rejected the approval, but the transcript recorded it without the reason ${JSON.stringify(feedback)}: ${note}`, answered);
@@ -1822,7 +1871,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
 
   async expectApproval(expectation: ApprovalExpectation): Promise<void> {
     const wanted = describeApproval(expectation);
-    const settled = await this.settle(`an approval for ${wanted}`, (screen) => (showsQuestion(screen) ? QUESTION_TITLE : approvalPanel(screen)));
+    const settled = await this.settleConversation(`an approval for ${wanted}`, (screen) => (showsQuestion(screen) ? QUESTION_TITLE : approvalPanel(screen)));
     if ('over' in settled) {
       throw this.failure(`expectApproval() found no approval for ${wanted}: the turn ended without asking for one. It shows:\n${latestTurnEntries(settled.over)}`, settled.over);
     }
@@ -1869,9 +1918,10 @@ class TuiDriver implements SurfaceDriver<'tui'> {
 
   async dismissQuestion(): Promise<void> {
     const { screen } = await this.pendingQuestion('dismissQuestion()');
-    const dismissed = dismissedQuestions(screen);
     this.write(KEYS.escape);
-    await this.wait('the transcript to record that the question was dismissed', (current) => (dismissedQuestions(current) > dismissed ? true : undefined));
+    await this.wait('the transcript to record that the question was dismissed', (current) =>
+      this.appeared(screen, current, dismissedQuestions) ? true : undefined,
+    );
   }
 
   async setPermissionMode(mode: PermissionMode): Promise<void> {
@@ -1910,7 +1960,6 @@ class TuiDriver implements SurfaceDriver<'tui'> {
 
   async switchModel(name: string): Promise<void> {
     const screen = await this.idleScreen('switchModel()');
-    const notices = switchNotices(screen).length;
     this.write(paste(MODEL_COMMAND));
     this.write(KEYS.enter);
     let picker = await this.wait('the model picker to open', (current) => modelPicker(current));
@@ -1929,7 +1978,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       });
     }
     this.write(KEYS.enter);
-    const notice = await this.switchNotice('the transcript to record the model switch', notices);
+    const notice = await this.switchNotice('the transcript to record the model switch', screen);
     if (!notice.startsWith(`${MODEL_SWITCHED}${name} with thinking `)) {
       throw this.failure(`switchModel() chose ${JSON.stringify(name)}, but the transcript recorded ${JSON.stringify(notice)}.`, await this.read());
     }
@@ -1937,7 +1986,6 @@ class TuiDriver implements SurfaceDriver<'tui'> {
 
   async setThinkingEffort(effort: string): Promise<void> {
     const screen = await this.idleScreen('setThinkingEffort()');
-    const notices = switchNotices(screen).length;
     this.write(paste(EFFORT_COMMAND));
     this.write(KEYS.enter);
     let picker = await this.wait('the thinking effort picker to open', (current) => effortPicker(current));
@@ -1956,7 +2004,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       });
     }
     this.write(KEYS.enter);
-    const notice = await this.switchNotice('the transcript to record the thinking effort', notices);
+    const notice = await this.switchNotice('the transcript to record the thinking effort', screen);
     if (!notice.startsWith(`${EFFORT_SET}${effort}.`)) {
       throw this.failure(`setThinkingEffort() chose ${JSON.stringify(effort)}, but the transcript recorded ${JSON.stringify(notice)}.`, await this.read());
     }
@@ -1968,16 +2016,13 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       throw this.failure('setPlanMode() needs an idle product, but a turn is running, a message is queued or an approval is pending.', screen);
     }
     this.assertEmptyInput('setPlanMode()', screen);
-    const notices = planNotices(screen);
-    const set = rowsReading(screen, PLAN_SET[state]);
-    const already = rowsReading(screen, `${PLAN_ALREADY}${state}`);
     this.write(paste(`${PLAN_COMMAND} ${state}`));
     this.write(KEYS.enter);
     const answered = await this.wait('the transcript to record the plan mode', (current) =>
-      current.input === 'editor' && planNotices(current) > notices ? current : undefined,
+      current.input === 'editor' && this.appeared(screen, current, planNotices) ? current : undefined,
     );
-    if (rowsReading(answered, PLAN_SET[state]) > set) return;
-    if (rowsReading(answered, `${PLAN_ALREADY}${state}`) > already) {
+    if (this.appeared(screen, answered, (shown) => rowsReading(shown, PLAN_SET[state]))) return;
+    if (this.appeared(screen, answered, (shown) => rowsReading(shown, `${PLAN_ALREADY}${state}`))) {
       throw this.failure(`setPlanMode() asked to turn plan mode ${state}, but plan mode is already ${state}.`, answered);
     }
     throw this.failure(`setPlanMode() asked to turn plan mode ${state}, but the transcript did not record "${PLAN_SET[state]}".`, answered);
@@ -1989,13 +2034,12 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       throw this.failure('btw() needs an idle product, but a turn is running, a message is queued or an approval is pending.', screen);
     }
     this.assertEmptyInput('btw()', screen);
-    const failedStarts = statusLines(screen, BTW_START_FAILED);
     this.write(paste(`${BTW_COMMAND} ${question}`));
     this.write(KEYS.enter);
     let outcome: SideOutcome;
     try {
       outcome = await this.wait<SideOutcome>(`the side panel to show ${JSON.stringify(reply)} or a failure after ${JSON.stringify(question)}`, (current) => {
-        if (statusLines(current, BTW_START_FAILED) > failedStarts) return { opened: false };
+        if (this.appeared(screen, current, (shown) => statusLines(shown, BTW_START_FAILED))) return { opened: false };
         const body = sidePanel(current);
         const answer = body === undefined ? undefined : sideAnswer(body, question);
         if (body === undefined || answer === undefined) return undefined;
@@ -2031,10 +2075,9 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       );
     }
     if (this.turnOver(screen)) throw this.failure('stop() needs a running turn, but the product is idle.', screen);
-    const stopped = statusLines(screen, TURN_STOPPED);
     this.write(KEYS.escape);
     const settled = await this.settle('the turn to stop', (current) =>
-      statusLines(current, TURN_STOPPED) > stopped && !showsActivity(current) && endsWithStopNotice(current) ? true : undefined,
+      this.appeared(screen, current, (shown) => statusLines(shown, TURN_STOPPED)) && !showsActivity(current) && endsWithStopNotice(current) ? true : undefined,
     );
     if ('over' in settled) {
       throw this.failure('stop() did not interrupt the turn: it ended on its own before the stop took effect.', settled.over);
@@ -2064,7 +2107,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       return;
     }
     const wanted = describeTool(expectation);
-    const settled = await this.settle(`the tool ${wanted}`, (screen) => {
+    const settled = await this.settleConversation(`the tool ${wanted}`, (screen) => {
       if (expectation.status === 'running' && this.turnOver(screen)) return undefined;
       if (showsTool(screen, expectation, this.steered)) return 'card' as const;
       if (showsApproval(screen)) return expectation.status === 'running' ? ('approval' as const) : undefined;
@@ -2085,16 +2128,19 @@ class TuiDriver implements SurfaceDriver<'tui'> {
 
   async expectReply(text: string): Promise<void> {
     if (this.fullscreen) {
-      await this.inExpandedView((isGroup) => this.checkReply(text, isGroup));
+      await this.inExpandedView((view) => this.checkReply(text, view));
       return;
     }
-    await this.checkReply(text, noGroups);
+    await this.checkReply(text, PLAIN_VIEW);
   }
 
-  private async checkReply(text: string, isGroup: IsGroup): Promise<void> {
-    const settled = await this.settle(`the reply ${JSON.stringify(text)}`, (screen) => (showsReply(screen, text, isGroup) ? screen : undefined));
+  private async checkReply(text: string, view: ReadingView): Promise<void> {
+    const { isGroup } = view;
+    const whole = async (shown: Screen): Promise<Screen> => (this.turnOver(shown) ? view.whole(shown, (page) => showsTurnStart(page, [])) : shown);
+    const replied = (screen: Screen): Screen | undefined => (showsReply(screen, text, isGroup) ? screen : undefined);
+    const settled = await this.settleConversation(`the reply ${JSON.stringify(text)}`, replied, async (shown) => replied(await whole(shown)));
     const shown = 'over' in settled ? settled.over : settled.found;
-    const screen = this.fullscreen && this.turnOver(shown) ? await this.readAcrossPages(shown, (page) => showsTurnStart(page, [])) : shown;
+    const screen = await whole(shown);
     if (!showsReply(screen, text, isGroup)) {
       throw this.failure(`expectReply() did not find ${JSON.stringify(text)} in an assistant reply. The turn ended and it shows:\n${latestTurnEntries(screen)}`, shown);
     }
@@ -2108,7 +2154,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
   }
 
   async expectError(text: string): Promise<void> {
-    const settled = await this.settle(`a failure that mentions ${JSON.stringify(text)}`, (screen) =>
+    const settled = await this.settleConversation(`a failure that mentions ${JSON.stringify(text)}`, (screen) =>
       failuresOf(screen).some((failure) => squash(failure).includes(squash(text))) ? true : undefined,
     );
     if ('found' in settled) return;
@@ -2128,9 +2174,9 @@ class TuiDriver implements SurfaceDriver<'tui'> {
         screen,
       );
     }
-    const count = async (isGroup: IsGroup): Promise<void> => {
-      const whole = this.fullscreen ? await this.readAcrossPages(await this.read(), (page) => showsTurnStart(page, [])) : screen;
-      const times = replyCount(whole, text, isGroup);
+    const count = async (view: ReadingView): Promise<void> => {
+      const whole = await view.whole(await this.read(), (page) => showsTurnStart(page, []));
+      const times = replyCount(whole, text, view.isGroup);
       if (times > 0) {
         throw this.failure(`expectAbsent() found ${JSON.stringify(text)} ${times} time(s) in the replies of the latest turn.\n${latestTurnEntries(whole)}`, screen);
       }
@@ -2139,7 +2185,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       await this.inExpandedView(count);
       return;
     }
-    await count(noGroups);
+    await count(PLAIN_VIEW);
   }
 
   async close(): Promise<void> {
@@ -2224,19 +2270,24 @@ class TuiDriver implements SurfaceDriver<'tui'> {
 
   private async expectGroupedTool(expectation: ToolExpectation): Promise<void> {
     const wanted = describeTool(expectation);
-    await this.inExpandedView(async (isGroup) => {
-      const shows = (screen: Screen): boolean => showsGroupedTool(screen, expectation, this.steered, isGroup) || showsTool(screen, expectation, this.steered);
-      const settled = await this.settle(`the tool ${wanted}`, (screen) => {
-        if (expectation.status === 'running' && this.turnOver(screen)) return undefined;
-        if (shows(screen)) return 'card' as const;
-        return showsApproval(screen) && expectation.status === 'running' ? ('approval' as const) : undefined;
-      });
+    await this.inExpandedView(async (view) => {
+      const shows = (screen: Screen): boolean => showsGroupedTool(screen, expectation, this.steered, view.isGroup) || showsTool(screen, expectation, this.steered);
+      const steered = expectation.name === 'WaitFor' ? this.steered : [];
+      const wholeTurn = (shown: Screen): Promise<Screen> => view.whole(shown, (page) => showsTurnStart(page, steered));
+      const settled = await this.settleConversation(
+        `the tool ${wanted}`,
+        (screen) => {
+          if (expectation.status === 'running' && this.turnOver(screen)) return undefined;
+          if (shows(screen)) return 'card' as const;
+          return showsApproval(screen) && expectation.status === 'running' ? ('approval' as const) : undefined;
+        },
+        expectation.status === 'running' ? undefined : async (shown) => (shows(await wholeTurn(shown)) ? ('card' as const) : undefined),
+      );
       if ('found' in settled && settled.found === 'approval') {
         throw this.failure(`expectTool() cannot find a running command while an approval is pending; answer it with approve() or reject() first.`, await this.read());
       }
       if ('found' in settled) return;
-      const steered = expectation.name === 'WaitFor' ? this.steered : [];
-      const whole = expectation.status === 'running' ? settled.over : await this.readAcrossPages(settled.over, (page) => showsTurnStart(page, steered));
+      const whole = expectation.status === 'running' ? settled.over : await wholeTurn(settled.over);
       if (expectation.status !== 'running' && shows(whole)) return;
       const unnamed =
         expectation.name === 'AskUserQuestion' && dismissedQuestions(whole) > 0
@@ -2246,14 +2297,35 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     });
   }
 
-  private async inExpandedView<T>(use: (isGroup: IsGroup) => Promise<T>): Promise<T> {
+  private async inExpandedView<T>(use: (view: ReadingView) => Promise<T>): Promise<T> {
     const collapsed = await this.read();
-    const isGroup = groupsBesides(collapsed);
+    const settledBefore = this.turnOver(collapsed);
+    const marked = new Set(markedHeads(collapsed));
+    let markedWhole = false;
+    let unfolded = false;
+    const view: ReadingView = {
+      isGroup: (block) => block.mark === DONE_MARK && isGroupTitle(block.head) && !marked.has(block.head),
+      whole: async (shown, reached) => {
+        if (reached(shown) && settledBefore) return shown;
+        if (!markedWhole) {
+          await this.toggleDetails('the tool calls to fold for a look at the whole transcript', shown);
+          unfolded = false;
+          for (const head of markedHeads(await this.readAcrossPages(await this.read(), reached))) marked.add(head);
+          markedWhole = true;
+          await this.toggleDetails('the folded tool calls to unfold again', await this.read());
+          unfolded = true;
+        }
+        return this.readAcrossPages(await this.read(), reached);
+      },
+    };
     await this.toggleDetails('the folded tool calls to unfold', collapsed);
-    const folded = async (): Promise<void> => this.toggleDetails('the tool calls to fold again', await this.read());
+    unfolded = true;
+    const folded = async (): Promise<void> => {
+      if (unfolded) await this.toggleDetails('the tool calls to fold again', await this.read());
+    };
     let result: T;
     try {
-      result = await use(isGroup);
+      result = await use(view);
     } catch (error) {
       await folded().catch(() => undefined);
       throw error;
@@ -2263,10 +2335,11 @@ class TuiDriver implements SurfaceDriver<'tui'> {
   }
 
   private async toggleDetails(label: string, shown: Screen): Promise<void> {
-    await this.pressAndSettle(KEYS.toggleDetails, label, shown, (screen) => rowsAfterLatestUserMessage(screen).join('\n'));
+    await this.pressAndSettle(KEYS.toggleDetails, label, shown, (screen) => rowsAfterLatestUserMessage(screen).join('\n'), this.turnOver(shown));
   }
 
-  private async pressAndSettle(key: string, label: string, shown: Screen, rowsOf: (screen: Screen) => string): Promise<Screen | undefined> {
+  private async pressAndSettle(key: string, label: string, shown: Screen, rowsOf: (screen: Screen) => string, idle: boolean): Promise<Screen | undefined> {
+    if (process.platform === 'win32' && idle && composerText(shown) === '') return this.pressBeforeBarrier(key, label, shown, rowsOf);
     const before = rowsOf(shown);
     const frames = this.frames;
     const received = this.received;
@@ -2284,6 +2357,18 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     return 'screen' in outcome ? outcome.screen : undefined;
   }
 
+  private async pressBeforeBarrier(key: string, label: string, shown: Screen, rowsOf: (screen: Screen) => string): Promise<Screen | undefined> {
+    const before = rowsOf(shown);
+    this.write(key);
+    this.write(INPUT_BARRIER);
+    await this.wait(`${label}: the input box to show the typed ${JSON.stringify(INPUT_BARRIER)} after the key`, (screen) =>
+      composerText(screen) === INPUT_BARRIER ? true : undefined,
+    );
+    this.write(KEYS.backspace);
+    const after = await this.wait(`${label}: the input box to empty again`, (screen) => (composerText(screen) === '' ? screen : undefined));
+    return rowsOf(after) === before ? undefined : after;
+  }
+
   private async readAcrossPages(bottom: Screen, reached: (page: Screen) => boolean): Promise<Screen> {
     if (reached(bottom)) return bottom;
     const pages = [bottom];
@@ -2294,7 +2379,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     try {
       for (let top = pages[0] ?? bottom; !reached(top); top = pages[0] ?? bottom) {
         if (pages.length > MAX_SCROLLED_PAGES) throw this.failure(`The transcript did not reach what the check needs within ${MAX_SCROLLED_PAGES} pages.`, bottom);
-        const page = await this.pressAndSettle(KEYS.pageUp, 'the transcript to scroll up a page', top, (screen) => screen.transcript.join('\n'));
+        const page = await this.pressAndSettle(KEYS.pageUp, 'the transcript to scroll up a page', top, (screen) => screen.transcript.join('\n'), true);
         if (page === undefined) break;
         pages.unshift(page);
       }
@@ -2311,7 +2396,7 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     this.write(KEYS.toggleDetails);
     try {
       await this.wait('the grouped reads to list their files', (screen) => (groupedReads(screen).length > 0 ? true : undefined));
-      const settled = await this.settle(`the tool ${wanted} among the grouped reads`, (screen) =>
+      const settled = await this.settleConversation(`the tool ${wanted} among the grouped reads`, (screen) =>
         showsGroupedRead(screen, expectation) ? true : undefined,
       );
       return 'over' in settled ? settled.over : undefined;
@@ -2323,22 +2408,21 @@ class TuiDriver implements SurfaceDriver<'tui'> {
 
   private async answerApproval(verb: string, key: string, recorded: string): Promise<void> {
     const screen = await this.pendingApproval(verb);
-    const answered = statusLines(screen, recorded);
     this.write(key);
-    await this.wait(`the transcript to record "${recorded.trim()}"`, (screen) =>
-      statusLines(screen, recorded) > answered ? true : undefined,
+    await this.wait(`the transcript to record "${recorded.trim()}"`, (current) =>
+      this.appeared(screen, current, (shown) => statusLines(shown, recorded)) ? true : undefined,
     );
   }
 
   private async pendingApproval(verb: string): Promise<Screen> {
-    const settled = await this.settle('an approval request', (screen) => (showsApproval(screen) || showsQuestion(screen) ? screen : undefined));
+    const settled = await this.settleConversation('an approval request', (screen) => (showsApproval(screen) || showsQuestion(screen) ? screen : undefined));
     if ('over' in settled) throw this.failure(`${verb} found no approval: the turn ended without asking for one.`, settled.over);
     if (showsQuestion(settled.found)) throw this.failure(`${verb} found no approval: ${QUESTION_PENDING}.`, settled.found);
     return settled.found;
   }
 
   private async pendingQuestion(verb: string): Promise<PendingQuestion> {
-    const settled = await this.settle('a question', (screen): PendingQuestion | 'approval' | undefined => {
+    const settled = await this.settleConversation('a question', (screen): PendingQuestion | 'approval' | undefined => {
       const dialog = questionDialog(screen);
       if (dialog?.focused === true) return { dialog, screen };
       return showsApproval(screen) ? 'approval' : undefined;
@@ -2364,9 +2448,10 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     const screen = await this.wait(`the question to show ${JSON.stringify(answer)} for review`, (current) =>
       reviewShows(questionDialog(current), answer) ? current : undefined,
     );
-    const recorded = collectedAnswers(screen, answer);
     this.write(KEYS.enter);
-    await this.wait(`the transcript to record the answer ${JSON.stringify(answer)}`, (current) => (collectedAnswers(current, answer) > recorded ? true : undefined));
+    await this.wait(`the transcript to record the answer ${JSON.stringify(answer)}`, (current) =>
+      this.appeared(screen, current, (shown) => collectedAnswers(shown, answer)) ? true : undefined,
+    );
   }
 
   private async idleScreen(verb: string): Promise<Screen> {
@@ -2382,11 +2467,10 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     );
   }
 
-  private switchNotice(label: string, before: number): Promise<string> {
-    return this.wait(label, (current) => {
-      const notices = switchNotices(current);
-      return current.input === 'editor' && notices.length > before ? notices.at(-1) : undefined;
-    });
+  private switchNotice(label: string, before: Screen): Promise<string> {
+    return this.wait(label, (current) =>
+      current.input === 'editor' && this.appeared(before, current, (shown) => switchNotices(shown).length) ? switchNotices(this.since(before, current)).at(-1) : undefined,
+    );
   }
 
   private assertTurnRunning(verb: string, screen: Screen): void {
@@ -2398,18 +2482,40 @@ class TuiDriver implements SurfaceDriver<'tui'> {
   }
 
   private turnOver(screen: Screen): boolean {
+    this.trackQueued(screen);
     if (screen.input !== 'editor' || showsActivity(screen) || queuedMessages(screen).length > 0) return false;
-    if (this.unsentQueued(screen).length > 0) return false;
+    if (this.queued.length > 0) return false;
     if (this.turn === undefined) return true;
+    const { since } = this.turn;
     return (
       screen.status.some((line) => line.startsWith(TURN_COMPLETED)) ||
-      statusLines(screen, TURN_STOPPED) > this.turn.stopped ||
-      statusLines(screen, TURN_FAILED) > this.turn.failed
+      this.appeared(since, screen, (shown) => statusLines(shown, TURN_STOPPED)) ||
+      this.appeared(since, screen, (shown) => statusLines(shown, TURN_FAILED))
     );
   }
 
+  private trackQueued(screen: Screen): void {
+    this.queued = this.queued.filter((message) => !this.sentMessage(message.since, screen, message.text));
+  }
+
   private unsentQueued(screen: Screen): string[] {
-    return this.queued.filter((message) => userMessages(screen, message.text) <= message.sentBefore).map((message) => message.text);
+    this.trackQueued(screen);
+    return this.queued.map((message) => message.text);
+  }
+
+  private since(before: Screen, now: Screen): Screen {
+    return this.fullscreen ? { ...now, transcript: rowsSince(scrolledTranscript(before), scrolledTranscript(now)) } : now;
+  }
+
+  private appeared(before: Screen, now: Screen, count: (screen: Screen) => number): boolean {
+    if (!this.fullscreen) return count(now) > count(before);
+    return count(this.since(before, now)) > count({ ...before, transcript: [] });
+  }
+
+  private sentMessage(before: Screen, now: Screen, text: string): boolean {
+    if (this.appeared(before, now, (shown) => userMessages(shown, text))) return true;
+    if (!this.fullscreen) return false;
+    return pinnedProvesSent(pinnedMessage(now), latestUserMessage(before), text);
   }
 
   private settle<T>(label: string, evidence: (screen: Screen) => T | undefined): Promise<Settled<T>> {
@@ -2425,6 +2531,18 @@ class TuiDriver implements SurfaceDriver<'tui'> {
       quiet = screen.text;
       return undefined;
     });
+  }
+
+  private async settleConversation<T>(label: string, evidence: (screen: Screen) => T | undefined, search?: (shown: Screen) => Promise<T | undefined>): Promise<Settled<T>> {
+    for (;;) {
+      const settled = await this.settle(label, evidence);
+      if ('found' in settled) return settled;
+      const work = backgroundWork(settled.over);
+      if (work === undefined) return settled;
+      const found = await search?.(settled.over);
+      if (found !== undefined) return { found };
+      await this.wait(`${label} while ${work}`, (screen) => (!this.turnOver(screen) || backgroundWork(screen) !== work ? true : undefined));
+    }
   }
 
   private async wait<T>(label: string, check: (screen: Screen) => T | undefined): Promise<T> {
@@ -2539,7 +2657,6 @@ class TuiDriver implements SurfaceDriver<'tui'> {
   private countFullRedraws(text: string): void {
     const scanned = this.redrawTail + text;
     this.fullRedraws += scanned.split(FULL_REDRAW).length - 1;
-    this.screenClears += scanned.split('\x1b[2J').length - 1;
     this.redrawTail = scanned.slice(-(FULL_REDRAW.length - 1));
   }
 
@@ -2549,7 +2666,11 @@ class TuiDriver implements SurfaceDriver<'tui'> {
     const framed =
       begin > arrived.lastIndexOf(END_FRAME) ? begin : Math.min(arrived.length - unfinishedBeginning(arrived), unrepaintedClear(arrived));
     const whole = this.exitCode() === undefined ? framed : arrived.length;
-    this.terminal.write(arrived.slice(0, whole));
+    const shown = arrived.slice(0, whole);
+    const scanned = this.clearTail + shown;
+    this.screenClears += scanned.split(CLEAR_SCREEN).length - 1;
+    this.clearTail = scanned.slice(-(CLEAR_SCREEN.length - 1));
+    this.terminal.write(shown);
     this.unshown = arrived.slice(whole);
   }
 
@@ -2595,7 +2716,11 @@ export async function startTui({ home, reopen, variant, workspaceTrust }: Surfac
   const size = reopen?.state.size ?? 'normal';
   const env = productEnv(home, {
     TERM: TERMINAL_NAME,
-    KIMI_CODE_TUI_FULL_SCREEN: variant === 'fullscreen' ? undefined : '0',
+    TERM_PROGRAM: undefined,
+    LC_TERMINAL: undefined,
+    TMUX: undefined,
+    TERMUX_VERSION: undefined,
+    KIMI_CODE_TUI_FULL_SCREEN: variant === 'regular' ? '0' : undefined,
     ...(workspaceTrust === undefined ? {} : { KIMI_CODE_TRUST_WORKSPACE: undefined }),
   });
   const options = {
@@ -2614,7 +2739,7 @@ export async function startTui({ home, reopen, variant, workspaceTrust }: Surfac
     await writeFile(launcher, [[process.execPath, ...args].map(quote).join(' '), `printf '\\n${exitMarker}%s\\n' "$?"`, 'stty -a', ''].join('\n'));
     pty = spawn('/bin/sh', [launcher], options);
   }
-  const driver = new TuiDriver(pty, networkLog, exitMarker, { workspace: home.workspace, lastPrompt: reopen?.lastPrompt, size, kitty: variant === 'kitty-keyboard', fullscreen: variant === 'fullscreen' });
+  const driver = new TuiDriver(pty, networkLog, exitMarker, { workspace: home.workspace, lastPrompt: reopen?.lastPrompt, size, kitty: variant === 'kitty-keyboard', fullscreen: variant !== 'regular' });
   try {
     await driver.ready(reopen === undefined ? workspaceTrust : undefined);
   } catch (error) {
