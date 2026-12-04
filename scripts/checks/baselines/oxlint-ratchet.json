@@ -350,7 +350,6 @@
   "typescript/no-deprecated": {
     "apps/desktop/src/renderer/screenshot/editor.ts": 16,
     "apps/kimi-code/src/tui/commands/config.ts": 1,
-    "apps/kimi-code/src/tui/commands/provider.ts": 2,
     "packages/agent-core-v2/src/agent/tools/os/bash/bash.ts": 1,
     "packages/agent-core-v2/src/app/auth/configSection.ts": 1,
     "packages/agent-core-v2/src/app/auth/oauthProtocol.ts": 4,
