@@ -722,7 +722,6 @@
     "apps/desktop/src/main/browser/browser-control.ts": 4,
     "apps/desktop/src/renderer/api/config.ts": 1,
     "apps/desktop/src/shared/terminal-activity.ts": 6,
-    "apps/kimi-code/src/tui/commands/provider.ts": 2,
     "apps/kimi-code/src/tui/utils/steer-delivery.ts": 5,
     "apps/kimi-code/src/tui/utils/transcript-items.ts": 2,
     "apps/vis/server/src/lib/context-projector.ts": 4,

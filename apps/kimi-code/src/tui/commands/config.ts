@@ -1313,6 +1313,7 @@ async function applyEditorChoice(host: SlashCommandHost, value: string): Promise
 function pickerModelsForHost(host: SlashCommandHost): Record<string, ModelAlias> {
   return Object.fromEntries(
     Object.entries(host.state.appState.availableModels)
+      // oxlint-disable-next-line typescript/no-deprecated -- fork-owned picker filter: the runtime-synthesized secondary alias must stay out of the model list
       .filter(([alias]) => alias !== SECONDARY_DERIVED_MODEL_ALIAS)
       .map(([alias, model]) => [alias, effectiveModelForHost(host, model)]),
   );
