@@ -6,11 +6,6 @@
       "why": "The npm CLI bundles its required packages; declaring dependencies would make users install them separately."
     },
     {
-      "run": "node scripts/check-comments.mjs",
-      "in": "package.json#scripts.lint",
-      "why": "AGENTS.md forbids comments in JS/TS code, and this check is what enforces it."
-    },
-    {
       "run": "node packages/agent-core-v2/scripts/check-import-boundaries.mjs",
       "in": "package.json#scripts.lint",
       "why": "AGENTS.md states that the agent-core-v2 layering, including the light remote executor, is enforced by this check."

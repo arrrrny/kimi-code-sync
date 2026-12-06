@@ -823,6 +823,7 @@ describe('AgentTaskService — notification delivery', () => {
         code: ErrorCodes.SESSION_BUSY,
         details: { reason: 'loop' },
       });
+      expect(active.state).toBe('running');
       expect(active.signal.aborted).toBe(false);
 
       modelOf(ctx).script(say('notification acknowledged'));

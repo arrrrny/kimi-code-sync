@@ -198,9 +198,7 @@ function inImmediateTransaction<T>(db: DatabaseSync, operation: () => T): T {
     if (db.isOpen) {
       try {
         db.exec('ROLLBACK');
-      } catch {
-        // The connection is already broken; surface the original error.
-      }
+      } catch {}
     }
     throw error;
   }

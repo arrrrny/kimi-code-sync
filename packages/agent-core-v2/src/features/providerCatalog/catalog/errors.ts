@@ -5,6 +5,7 @@ import {
   isImageFormatStatusError,
   isRequestStructureStatusError,
   isRequestTooLargeStatusError,
+  isToolExchangeAdjacencyStatusError,
 } from '@moonshot-ai/core/llm/protocol/rules/status';
 import {
   llmStatusErrorMessage,
@@ -307,6 +308,62 @@ export function isRetryableGenerateError(error: unknown): boolean {
   }
   if (isAbortError(error)) return false;
   return error instanceof ChatProviderError && error.retryable;
+}
+
+const IMAGE_FORMAT_PROVIDER_MESSAGE_PATTERNS = [
+  /unsupported media type for base64 image/,
+  /invalid data url for image/,
+] as const;
+
+export function isImageFormatError(error: unknown): boolean {
+  if (error instanceof APIStatusError) {
+    if (error instanceof APIContextOverflowError) return false;
+    if (error instanceof APIRequestTooLargeError) return false;
+    return error.statusCode !== undefined && isImageFormatStatusError(error.statusCode, error.message);
+  }
+  if (error instanceof ChatProviderError) {
+    const lowerMessage = error.message.toLowerCase();
+    return IMAGE_FORMAT_PROVIDER_MESSAGE_PATTERNS.some((pattern) => pattern.test(lowerMessage));
+  }
+  return false;
+}
+
+export function isToolExchangeAdjacencyError(error: unknown): boolean {
+  if (!(error instanceof APIStatusError)) return false;
+  if (error instanceof APIContextOverflowError) return false;
+  return (
+    error.statusCode !== undefined &&
+    isToolExchangeAdjacencyStatusError(error.statusCode, error.message)
+  );
+}
+
+export function isRecoverableRequestStructureError(error: unknown): boolean {
+  if (!(error instanceof APIStatusError)) return false;
+  if (error instanceof APIContextOverflowError) return false;
+  return (
+    error.statusCode !== undefined &&
+    isRequestStructureStatusError(error.statusCode, error.message)
+  );
+}
+
+export function isTerminalProviderApiError(error: unknown): boolean {
+  if (!(error instanceof APIStatusError)) return false;
+  const statusCode = error.statusCode;
+  if (statusCode === undefined) return false;
+  if (
+    error instanceof APIContextOverflowError ||
+    error instanceof APIRequestTooLargeError ||
+    error instanceof APIProviderQuotaExhaustedError ||
+    error instanceof APIProviderOverloadedError
+  ) {
+    return false;
+  }
+  if (isContextOverflowStatusError(statusCode, error.message)) return false;
+  if (isRequestTooLargeStatusError(statusCode, error.message)) return false;
+  if (isImageFormatError(error)) return false;
+  if (isToolExchangeAdjacencyError(error)) return false;
+  if (isRecoverableRequestStructureError(error)) return false;
+  return statusCode >= 400 && statusCode < 500 && ![401, 403, 408, 409, 429].includes(statusCode);
 }
 
 const NETWORK_RE = /network|connection|connect|disconnect|terminated/i;

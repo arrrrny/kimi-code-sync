@@ -86,6 +86,30 @@ describe('tool args validation', () => {
     )).toContain("must NOT have additional property 'b'");
   });
 
+  it('prefixes required and additionalProperties messages with the item path', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        todos: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { title: { type: 'string' }, status: { type: 'string' } },
+            required: ['title', 'status'],
+            additionalProperties: false,
+          },
+        },
+      },
+      additionalProperties: false,
+    };
+    expect(validate(schema, { todos: [{ status: 'pending' }, { title: 'x' }] })).toBe(
+      "/todos/0 must have required property 'title'; /todos/1 must have required property 'status'",
+    );
+    expect(validate(schema, { todos: [{ title: 'x', status: 'done', extra: 1 }] })).toBe(
+      "/todos/0 must NOT have additional property 'extra'",
+    );
+  });
+
   it('validates type, enum and const', () => {
     expect(validate({ type: 'integer' }, 1.5)).toContain('must be integer');
     expect(validate({ enum: ['a', 'b'] }, 'c')).toContain('allowed values');

@@ -14,6 +14,7 @@ import {
   handleCatalogAdd,
   handleCatalogList,
   handleProviderAdd,
+  handleProviderAddCompatible,
   handleProviderList,
   handleProviderRemove,
   registerProviderCommand,
@@ -1069,6 +1070,134 @@ describe('kimi provider catalog add', () => {
       type: 'openai',
       baseUrl: 'https://res.example.test/openai/v1',
     });
+  });
+});
+
+describe('kimi provider add-compatible', () => {
+  const MODELS_BODY = {
+    data: [
+      { id: 'ernie-5.5-flash-preview', context_length: 1_024_000 },
+      { id: 'glm-5', context_length: 131_072 },
+    ],
+  };
+
+  function mockModelsFetch(body: unknown = MODELS_BODY, status = 200): ReturnType<typeof vi.fn> {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+    globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
+    return fetchMock;
+  }
+
+  it('registers a provider from base URL and token alone', async () => {
+    const fetchMock = mockModelsFetch();
+    const { harness, current } = makeHarness({ providers: {} } as KimiConfig);
+    const { deps, stdout, stderr } = makeDeps(harness);
+
+    await handleProviderAddCompatible(deps, 'baidu', {
+      baseUrl: 'https://api.baiduqianfan.ai/v1',
+      apiKey: 'bce-v3/ALTAK-test/secret',
+      defaultModel: 'ERNIE-5.5-Flash-Preview',
+    });
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('https://api.baiduqianfan.ai/v1/models');
+    expect(current().providers['baidu']).toMatchObject({
+      type: 'openai',
+      baseUrl: 'https://api.baiduqianfan.ai/v1',
+      apiKey: 'bce-v3/ALTAK-test/secret',
+    });
+    expect(Object.keys(current().models ?? {})).toEqual([
+      'baidu/ernie-5.5-flash-preview',
+      'baidu/glm-5',
+    ]);
+    expect(current().defaultModel).toBe('baidu/ernie-5.5-flash-preview');
+    expect(stderr).toEqual([]);
+    expect(stdout.join('')).toContain('Registered "baidu" (openai-compatible) with 2 models:');
+    expect(stdout.join('')).toContain('Default model set to baidu/ernie-5.5-flash-preview.');
+  });
+
+  it('falls back to KIMI_PROVIDER_API_KEY', async () => {
+    mockModelsFetch();
+    const { harness, current } = makeHarness({ providers: {} } as KimiConfig);
+    const { deps } = makeDeps(harness, { env: { KIMI_PROVIDER_API_KEY: 'from-env' } });
+
+    await handleProviderAddCompatible(deps, 'baidu', {
+      baseUrl: 'https://api.baiduqianfan.ai/v1',
+    });
+
+    expect(current().providers['baidu']?.['apiKey']).toBe('from-env');
+  });
+
+  it('exits with a hint when no token is given', async () => {
+    const fetchMock = mockModelsFetch();
+    const { harness } = makeHarness({ providers: {} } as KimiConfig);
+    const { deps, stderr, exitCodes } = makeDeps(harness);
+
+    await tryRun(() =>
+      handleProviderAddCompatible(deps, 'baidu', {
+        baseUrl: 'https://api.baiduqianfan.ai/v1',
+      }),
+    );
+
+    expect(exitCodes).toEqual([1]);
+    expect(stderr.join('')).toContain('set KIMI_PROVIDER_API_KEY');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('exits when the endpoint rejects the token', async () => {
+    mockModelsFetch({ error: 'unauthorized' }, 401);
+    const { harness, current } = makeHarness({ providers: {} } as KimiConfig);
+    const { deps, stderr, exitCodes } = makeDeps(harness);
+
+    await tryRun(() =>
+      handleProviderAddCompatible(deps, 'baidu', {
+        baseUrl: 'https://api.baiduqianfan.ai/v1',
+        apiKey: 'bad-token',
+      }),
+    );
+
+    expect(exitCodes).toEqual([1]);
+    expect(stderr.join('')).toContain('HTTP 401');
+    expect(current().providers['baidu']).toBeUndefined();
+  });
+
+  it('is reachable as "kimi provider add-compatible"', async () => {
+    mockModelsFetch();
+    const { harness, current } = makeHarness({ providers: {} } as KimiConfig);
+    harnessRouting.harness = harness;
+    const program = new Command('kimi');
+    registerProviderCommand(program, {
+      stdout: { write: () => true },
+      stderr: { write: () => true },
+      env: {},
+      exit: ((code: number) => {
+        throw new ExitCalled(code);
+      }) as ProviderDeps['exit'],
+    });
+
+    await program.parseAsync(
+      [
+        'node',
+        'kimi',
+        'provider',
+        'add-compatible',
+        'baidu',
+        '--base-url',
+        'https://api.baiduqianfan.ai/v1',
+        '--api-key',
+        'bce-v3/ALTAK-test/secret',
+        '--default-model',
+        'glm-5',
+      ],
+      { from: 'node' },
+    );
+
+    expect(current().providers['baidu']).toMatchObject({ type: 'openai' });
+    expect(current().defaultModel).toBe('baidu/glm-5');
   });
 });
 

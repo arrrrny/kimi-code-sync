@@ -43,6 +43,9 @@ import { contextFromHistoryEntry, EMPTY_LOOP_PROMPT } from './history';
 import { AgentErrorEvent } from '#/agent/mcp/mcpEvents';
 import type { TurnEndedCommit } from './journal';
 import { turnInterruptReason, type TurnReplyModel } from './turnOps';
+import { WarningIssued } from '#/agent/profile/profileOps';
+import { API_KEY_ROTATION_STRATEGY } from '#human/credentials/keyRotationRecovery';
+import { FALLBACK_MODEL_STRATEGY } from '#/session/fallback/recovery';
 import { ErrorCodes, Error2, fromErrorPayload, isCodedError, isError2, toKimiErrorPayload } from '#/errors';
 import type {
   AfterStepContext,
@@ -61,6 +64,11 @@ export const loopLastRequestIdKey = defineState<string | undefined>(
 );
 
 const MAX_STEP_SIGNAL_LISTENERS = 64;
+
+const RECOVERY_WARNING_CODES: Partial<Record<string, string>> = {
+  [API_KEY_ROTATION_STRATEGY]: 'api-key-rotation',
+  [FALLBACK_MODEL_STRATEGY]: 'fallback-model',
+};
 
 interface CoreStepState {
   readonly number: number;
@@ -518,6 +526,13 @@ export class AgentTurnProjection {
         if (turn === undefined) return;
         if (event.reason === 'recovery') {
           turn.current = undefined;
+          if (event.detail !== undefined) {
+            void this.options.dispatcher.dispatch(new WarningIssued({
+              agentId: this.options.scopeContext.agentId,
+              code: RECOVERY_WARNING_CODES[event.strategy],
+              message: event.detail,
+            }));
+          }
           return;
         }
         const fields = retryErrorFields(event.error);

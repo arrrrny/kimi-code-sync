@@ -85,6 +85,10 @@ export function historyEntryFromContext(entry: ContextMessage): Message {
   return historyEntryFromContextWithOptions(entry, false);
 }
 
+export function historyFromContext(messages: readonly ContextMessage[]): Message[] {
+  return messages.map(historyEntryFromContext);
+}
+
 export function historyFromContextPreservingToolNotes(
   messages: readonly ContextMessage[],
 ): Message[] {

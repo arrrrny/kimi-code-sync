@@ -122,6 +122,7 @@
         "kimi-code-app"
         "@moonshot-ai/kimi-code"
         "kimi-code"
+        "@moonshot-ai/kimi-inspect"
         "@moonshot-ai/vis"
         "@moonshot-ai/vis-server"
         "@moonshot-ai/vis-web"
@@ -179,7 +180,7 @@
               inherit (finalAttrs) pname version src pnpmWorkspaces;
               inherit pnpm;
               fetcherVersion = 5;
-              hash = "sha256-Bp/fna00sS9vNsZNXVHuiineYo5Ah9/939MC3NtJ/SA=";
+              hash = "sha256-XL4XLG4IlSdQbnnV1Vb4zOj/y2/SalC/Z8emHdO+6w8=";
             };
 
             nativeBuildInputs = [

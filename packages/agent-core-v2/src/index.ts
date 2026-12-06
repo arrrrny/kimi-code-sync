@@ -190,6 +190,7 @@ export * from '#/app/config/configService';
 export * from '#/app/config/configSectionContributions';
 import '#/features/providerCatalog/config/configSection';
 export * from '#/features/providerCatalog/catalog/provider/provider';
+export * from '#/features/providerCatalog/catalog/provider/apiKeyRotation';
 export * from '#/features/providerCatalog/catalog/provider/provider-definition';
 export * from '#/features/providerCatalog/catalog/providerCatalogService';
 import '#/features/providerCatalog/providerCatalogFeature';
@@ -210,11 +211,41 @@ export * from '#/features/providerCatalog/catalog/model/model.types';
 export * from '#/features/providerCatalog/catalog/model/thinking';
 export * from '#/features/providerCatalog/catalog/model/catalog';
 import '#/features/providerCatalog/catalog/model/errors';
+import '#/features/providerCatalog/config/visualModelOverlay';
+import '#/features/providerCatalog/config/compactionModelOverlay';
 export {
   MODEL_CATALOG_SECTION,
   ModelCatalogConfigSchema,
   type ModelCatalogConfig,
 } from '#/features/providerCatalog/config/configSection';
+export type { SecondaryModelConfig, VisualModelConfig, CompactionModelConfig } from '#/features/providerCatalog/config/configSection';
+export {
+  SECONDARY_MODEL_SECTION,
+  SECONDARY_MODEL_ENV,
+  SECONDARY_MODEL_EFFORT_ENV,
+  SecondaryModelConfigSchema,
+  secondaryModelEnvBindings,
+  VISUAL_MODEL_SECTION,
+  VISUAL_MODEL_ENV,
+  VISUAL_MODEL_EFFORT_ENV,
+  VisualModelConfigSchema,
+  visualModelEnvBindings,
+  COMPACTION_MODEL_SECTION,
+  COMPACTION_MODEL_ENV,
+  COMPACTION_MODEL_EFFORT_ENV,
+  CompactionModelConfigSchema,
+  compactionModelEnvBindings,
+} from '#/features/providerCatalog/config/configSection';
+export {
+  VISUAL_DERIVED_MODEL_ID,
+  visualModelOverlay,
+  visualModelPatch,
+} from '#/features/providerCatalog/config/visualModelOverlay';
+export {
+  COMPACTION_DERIVED_MODEL_ID,
+  compactionModelOverlay,
+  compactionModelPatch,
+} from '#/features/providerCatalog/config/compactionModelOverlay';
 export * from '#/features/providerCatalog/config/kosongConfig';
 export * from '#/features/providerCatalog/config/kosongConfigService';
 export * from '#/features/providerCatalog/catalog/model/model-oauth';
@@ -501,6 +532,69 @@ export * from '#/session/subagent/mirrorAgentRun';
 export * from '#/session/subagent/subagentScopeCache';
 import '#/session/subagent/subagentScopeCacheService';
 export * from '#/session/subagent/configSection';
+import '#/session/visual/flag';
+import '#/session/visual/configSection';
+import '#/session/compaction/flag';
+import '#/session/compaction/configSection';
+import '#/session/substitute/flag';
+import '#/session/substitute/configSection';
+import '#/session/substitute/state';
+import '#/session/updateAllSessionModels/flag';
+export {
+  VISUAL_MODEL_FLAG_ID,
+  VISUAL_MODEL_FLAG_ENV,
+  visualModelFlag,
+} from '#/session/visual/flag';
+export {
+  resolveVisualModel,
+  resolveVisualBinding,
+  visualDisplayModel,
+  buildVisualModelDescriptions,
+  stripVisualModelParameter,
+  wrapVisualModelError,
+  VISUAL_MODEL_CHOICE_SCHEMA,
+  type VisualModelChoice,
+} from '#/session/visual/configSection';
+export {
+  COMPACTION_MODEL_FLAG_ID,
+  COMPACTION_MODEL_FLAG_ENV,
+  compactionModelFlag,
+} from '#/session/compaction/flag';
+export {
+  resolveCompactionModel,
+  resolveCompactionSecondaryModel,
+  resolveCompactionBinding,
+  compactionModelBindingFor,
+} from '#/session/compaction/configSection';
+export {
+  SUBSTITUTE_MODEL_FLAG_ID,
+  SUBSTITUTE_MODEL_FLAG_ENV,
+  substituteModelFlag,
+} from '#/session/substitute/flag';
+export {
+  UPDATE_ALL_SESSION_MODELS_FLAG_ID,
+  UPDATE_ALL_SESSION_MODELS_FLAG_ENV,
+  updateAllSessionModelsFlag,
+} from '#/session/updateAllSessionModels/flag';
+export {
+  resolveSubstituteModel,
+  resolveSubstituteModelAlias,
+  resolveSubstituteCooldownMs,
+  SUBSTITUTE_MODEL_SECTION,
+  SUBSTITUTE_MODEL_ENV,
+  SUBSTITUTE_MODEL_COOLDOWN_ENV,
+  SubstituteModelConfigSchema,
+  substituteModelEnvBindings,
+  type SubstituteModelConfig,
+} from '#/session/substitute/configSection';
+export * from '#/session/substitute/state';
+export {
+  createSubstituteModelRecovery,
+  SUBSTITUTE_MODEL_STRATEGY,
+  SUBSTITUTE_MODEL_WARNING_CODE,
+  type SubstituteModelRecoveryDeps,
+  type SubstituteModelSwap,
+} from '#/session/substitute/recovery';
 export * from '#/agent/subagentModelsReminder/subagentModelsReminder';
 import '#/agent/subagentModelsReminder/subagentModelsReminderService';
 export * from '#/agent/tools/agent/agent';
@@ -619,6 +713,7 @@ export * from '#/features/web/config/configSection';
 export * from '#/features/web/app/webSearch/webSearch';
 export * from '#/features/web/app/webSearch/webSearchService';
 export * from '#/features/web/app/webSearch/providers/moonshot-web-search';
+export * from '#/app/subscription/configSection';
 export * from '#/features/auth/authLegacy';
 export * from '#/features/auth/authLegacyService';
 export * from '#/app/file/fileService';
