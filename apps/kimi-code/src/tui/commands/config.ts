@@ -1,7 +1,6 @@
 import {
   BETA_MASTER_CONFIG_KEY,
   ErrorCodes,
-  SECONDARY_DERIVED_MODEL_ALIAS,
   isKimiError,
   type BetaMasterSwitchState,
   type ExperimentalFeatureState,
@@ -10,7 +9,7 @@ import {
   type Session,
   type ThinkingEffort,
 } from '@moonshot-ai/kimi-code-sdk/lite';
-import type { SessionSummary } from '@moonshot-ai/kimi-code-sdk';
+import { SECONDARY_DERIVED_MODEL_ALIAS, type SessionSummary } from '@moonshot-ai/kimi-code-sdk';
 import { isKittyProtocolActive, TuiAltScreen } from '@moonshot-ai/pi-tui';
 
 import { EditorSelectorComponent } from '../components/dialogs/editor-selector';

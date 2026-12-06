@@ -7,13 +7,13 @@ import {
   type ImportCustomRegistryResult,
   DEFAULT_CATALOG_URL,
   resolveCatalogImport,
-  SECONDARY_DERIVED_MODEL_ALIAS,
   type Catalog,
   type ModelAlias,
   type RefreshProviderModelsResponse,
   type ProviderConfig,
   type ThinkingEffort,
 } from '@moonshot-ai/kimi-code-sdk/lite';
+import { SECONDARY_DERIVED_MODEL_ALIAS } from '@moonshot-ai/kimi-code-sdk';
 
 import { createKimiCodeUserAgent } from '#/cli/host-identity';
 import { fetchCatalogOrBuiltIn } from '#/utils/catalog-fetch';
