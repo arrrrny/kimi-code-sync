@@ -113,7 +113,7 @@ describe('server-v2 session worktrees', () => {
         kind: 'create',
         state: 'done',
         ref: 'main',
-        command: `git worktree add --no-track -b ${worktree.branch} ${worktree.path} refs/heads/main`,
+        command: `git worktree add --no-track -b ${worktree.branch} '${worktree.path}' refs/heads/main`,
       },
     ]);
     expect(ready.cwd).toBe(slashPathOf(worktree.path!));
@@ -601,6 +601,42 @@ describe('server-v2 session worktrees', () => {
     });
   });
 
+  it('widens visibility with the original caller client kind when a held prompt is released', async () => {
+    const { root, workspaceId } = await project('held-visibility');
+    hangingRemote.addTo(root);
+    const base = `http://127.0.0.1:${fixture.server.port}`;
+    const created = ((await (
+      await authedFetch(fixture.server, base, '/api/v1/sessions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-kimi-caller-client-kind': 'vscode' },
+        body: JSON.stringify({
+          workspace_id: workspaceId,
+          worktree: { source_branch: 'main', use_remote: true },
+        }),
+      })
+    ).json()) as Envelope<Session>).data;
+    expect(created.visibility).toEqual(['vscode']);
+    await untilStep(created.id, 'fetch', 'running');
+
+    const held = (await (
+      await authedFetch(fixture.server, base, `/api/v1/sessions/${created.id}/prompts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-kimi-caller-client-kind': 'desktop' },
+        body: JSON.stringify({ content: [{ type: 'text', text: 'from desktop' }] }),
+      })
+    ).json()) as Envelope<{ status: string }>;
+    expect(held).toMatchObject({ code: 0, data: { status: 'queued' } });
+    expect((await stored(created.id))?.held_request).toMatchObject({ client_kind: 'desktop' });
+
+    expect((await post<Session>(`/sessions/${created.id}/worktree:cancel`)).code).toBe(0);
+    expect((await post<Session>(`/sessions/${created.id}/worktree:use_local`)).code).toBe(0);
+    await eventually(async () => {
+      const session = (await get<Session>(`/sessions/${created.id}`)).data;
+      expect(session.worktree?.held_prompt).toBeUndefined();
+      expect(new Set(session.visibility)).toEqual(new Set(['vscode', 'desktop']));
+    });
+  });
+
   it('withdraws a held prompt that is aborted by its id', async () => {
     const { root, workspaceId } = await project('held-abort');
     hangingRemote.addTo(root);
@@ -756,7 +792,7 @@ describe('server-v2 session worktrees', () => {
     expect(started.data.worktree?.setup).toMatchObject({ status: 'running', purpose: 'recreate' });
     expect(started.data.worktree?.setup.steps).toMatchObject([
       { kind: 'prune', command: 'git worktree prune' },
-      { kind: 'create', ref: branch, command: `git worktree add ${path} ${branch}` },
+      { kind: 'create', ref: branch, command: `git worktree add '${path}' ${branch}` },
     ]);
     const ready = await settled(session.id);
 

@@ -1,8 +1,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { VISUAL_MODEL_SECTION } from '#/app/kosongConfig/configSection';
-import { VISUAL_DERIVED_MODEL_ID } from '#/app/kosongConfig/visualModelOverlay';
+import { VISUAL_MODEL_SECTION } from '#/features/providerCatalog/config/configSection';
+import { VISUAL_DERIVED_MODEL_ID } from '#/features/providerCatalog/config/visualModelOverlay';
 import {
   resolveVisualBinding,
   resolveVisualModel,

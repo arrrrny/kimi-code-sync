@@ -66,6 +66,61 @@
       "why": "Forklift pipeline reference doc; its canonical copy lives in the forklift repo."
     },
     {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "src/search",
+      "why": "Upstream search module path; not present in this fork's kap-server tree."
+    },
+    {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "src/routes/search.ts",
+      "why": "Upstream search route path; not present in this fork's kap-server tree."
+    },
+    {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "src/search/indexCore.ts",
+      "why": "Upstream search core path; not present in this fork's kap-server tree."
+    },
+    {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "src/search/worker",
+      "why": "Upstream search worker path; not present in this fork's kap-server tree."
+    },
+    {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "src/search/searchService.ts",
+      "why": "Upstream search service path; not present in this fork's kap-server tree."
+    },
+    {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "src/search/worker/host.ts",
+      "why": "Upstream search worker host path; not present in this fork's kap-server tree."
+    },
+    {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "packages/minidb/src/maintenance.ts",
+      "why": "Upstream minidb maintenance path; not present in this fork's tree."
+    },
+    {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "src/search/worker/entry.ts",
+      "why": "Upstream search worker entry path; not present in this fork's kap-server tree."
+    },
+    {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "src/search/worker/register-dev-hooks.mjs",
+      "why": "Upstream search worker dev hook path; not present in this fork's kap-server tree."
+    },
+    {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "apps/kimi-code/tsdown.dist-worker.config.ts",
+      "why": "Upstream search worker build config path; not present in this fork's tree."
+    },
+    {
+      "file": "packages/kap-server/AGENTS.md",
+      "reference": "apps/kimi-code/src/native/search-worker.ts",
+      "why": "Upstream search worker runtime path; not present in this fork's tree."
+    },
+    {
       "file": "docs/AGENTS.md",
       "reference": "./config.md",
       "why": "Example link in the docs contribution template."

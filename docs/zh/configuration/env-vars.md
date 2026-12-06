@@ -183,7 +183,8 @@ kimi
 | `KIMI_CODE_EXPERIMENTAL_COMPACTION_HANDOFF` | 实验性压缩交接：自动压缩前，将结构化交接文档（会话要点、当前状态、待办线程与下一步行动、踩坑记录、改动文件、悬而未决的问题）保存到会话记录旁；压缩后的摘要与 TUI 完成提示会指向该文档；`KIMI_CODE_EXPERIMENTAL_FLAG=1` 也可启用 | 真值：`1`/`true`/`yes`/`on`；假值：`0`/`false`/`no`/`off` |
 | `KIMI_CODE_GLOBAL_SEARCH` | 是否构建全局全文搜索索引并提供 `POST /api/v1/search`，优先级高于 `[database] global_search`（默认 `false`） | 真值：`1`/`true`/`yes`/`on`；假值：`0`/`false`/`no`/`off` |
 | `KIMI_CODE_SEARCH_WORKER` | 全局搜索开启时，在独立 worker 线程中运行索引，优先级高于 `[database] search`（默认 `true`） | 真值：`1`/`true`/`yes`/`on`；假值：`0`/`false`/`no`/`off` |
-| `KIMI_CODE_PERSISTENCE_MINIDB_READMODEL` | 会话索引使用基于 minidb 的读模型，优先级高于 `[database] base`（默认 `true`） | 真值：`1`/`true`/`yes`/`on`；假值：`0`/`false`/`no`/`off` |
+| `KIMI_CODE_PERSISTENCE_MINIDB_READMODEL` | 会话索引使用内置 `node:sqlite` 单后端读模型（minidb 已移除），优先级高于 `[database] base`（默认 `true`） | 真值：`1`/`true`/`yes`/`on`；假值：`0`/`false`/`no`/`off` |
+| `KIMI_CODE_SESSION_INDEX_WAL` | 是否为会话索引启用 SQLite WAL 模式；网络文件系统会自动关闭 WAL（默认 `true`） | 真值：`1`/`true`/`yes`/`on`；假值：`0`/`false`/`no`/`off` |
 | `KIMI_MCP_STARTUP_TIMEOUT_MS` | MCP server 全局默认连接超时（毫秒）；优先级高于配置文件，低于 `mcp.json` 的 `startupTimeoutMs` | `1` 到 `2147483647` 的整数；非法值被忽略 |
 | `KIMI_MCP_STARTUP_WAIT_MS` | 会话初始化时等待首轮 MCP 工具发现的时间上限（毫秒），超时放行但不终止仍在连接的 server；优先级高于 `[mcp] startup_wait_ms`（默认 `2000`，`0` 表示不等待） | `0` 到 `2147483647` 的整数；非法值被忽略 |
 | `KIMI_MCP_TOOL_TIMEOUT_MS` | MCP server 全局默认单次工具调用超时（毫秒）；优先级高于配置文件，低于 `mcp.json` 的 `toolTimeoutMs` | `1` 到 `2147483647` 的整数；非法值被忽略 |

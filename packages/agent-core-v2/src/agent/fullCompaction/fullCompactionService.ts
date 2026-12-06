@@ -3,7 +3,7 @@ import { Service } from "#/_base/di/service";
 import { LifecycleScope } from '#/app/scopes';
 import { ScopeActivation, registerScopedService } from '#/_base/di/scope';
 import { defineState } from '#/state/state';
-import { estimateTokensForMessage } from "#/session/tokenCounting/tokens";
+import { estimateTokensForMessage } from "#/features/tokenCounting/session/tokens";
 import {
   buildCompactionSummaryText,
   buildContextCompactionShape,
@@ -17,7 +17,7 @@ import {
   historyFromContextPreservingToolNotes,
 } from '#/agent/loop/history';
 import type { ContextMessage } from '#/agent/contextMemory/types';
-import { ISessionTokenCountingService } from '#/session/tokenCounting/sessionTokenCounting';
+import { ISessionTokenCountingService } from '#/features/tokenCounting/session/sessionTokenCounting';
 import type { LLMRequestTrace } from '#/agent/loop/requestObservation';
 import { llmErrorName, llmErrorRequestId, type LlmOutcome } from '@moonshot-ai/core/llm/response';
 import { retryBackoffDelay, sleepForRetry } from '#/_base/utils/retry';
@@ -40,7 +40,7 @@ import {
   IAgentScopeContext,
 } from '#/agent/scopeContext/scopeContext';
 import { IAgentStateService } from '#/agent/state/agentState';
-import { IAgentToolSelectService } from '#/agent/toolSelect/toolSelect';
+import { IAgentToolSelectService } from '#/features/toolSelect/toolSelect';
 import { IAgentTodoService } from '#/features/todo/todoService';
 import { renderTodoList } from '#/features/todo/todoItem';
 import { onUnexpectedError } from '#/_base/errors/unexpectedError';
@@ -54,7 +54,7 @@ import {
   errorFromLlmMessage,
   isLlmErrorMessage,
   isRetryableGenerateError,
-} from '#/provider-catalog/errors';
+} from '#/features/providerCatalog/catalog/errors';
 import { createUserMessage, type Message } from '@moonshot-ai/core/llm/message';
 import { emptyUsage, grandTotal, inputTotal, type TokenUsage } from '@moonshot-ai/core/llm/usage';
 import { IEventBus } from '#/app/event/eventBus';
@@ -405,7 +405,7 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
 
     const tokenCount = this.validateCompactionStart(data.source);
     const quiescence = data.source === 'manual'
-      ? this.loopService.tryAcquireQuiescence()
+      ? this.loopService.tryAcquireHold('quiescence')
       : undefined;
     if (data.source === 'manual' && quiescence === undefined) {
       throw new Error2(

@@ -1,5 +1,5 @@
 import { Emitter, type Event } from '#/_base/event';
-import type { IOAuthService } from '#/app/auth/auth';
+import type { IOAuthService } from '#/features/auth/auth';
 import {
   type ConfigChangedEvent,
   type ConfigDiagnostic,
@@ -7,7 +7,7 @@ import {
   IConfigService,
   type ResolvedConfig,
 } from '#/app/config/config';
-import type { IModelOAuthTokens } from '#/provider-catalog/model/model-oauth';
+import type { IModelOAuthTokens } from '#/features/providerCatalog/catalog/model/model-oauth';
 
 export class StubConfigService implements IConfigService {
   declare readonly _serviceBrand: undefined;

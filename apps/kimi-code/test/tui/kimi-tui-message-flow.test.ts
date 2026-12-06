@@ -589,10 +589,6 @@ function countOccurrences(haystack: string, needle: string): number {
 }
 
 const tempDirs: string[] = [];
-const originalKimiCodeHome = process.env['KIMI_CODE_HOME'];
-const originalPluginMarketplaceUrl = process.env['KIMI_CODE_PLUGIN_MARKETPLACE_URL'];
-const originalVisual = process.env['VISUAL'];
-const originalEditor = process.env['EDITOR'];
 
 const childRecordEnvironmentKeys = [
   'TMUX',
@@ -603,19 +599,8 @@ const childRecordEnvironmentKeys = [
 ];
 
 async function withChildRecordEnvironment(run: () => Promise<void>): Promise<void> {
-  const previous = Object.fromEntries(
-    childRecordEnvironmentKeys.map((key) => [key, process.env[key]]),
-  );
-  for (const key of childRecordEnvironmentKeys) delete process.env[key];
-  try {
-    await run();
-  } finally {
-    for (const key of childRecordEnvironmentKeys) {
-      const value = previous[key];
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  }
+  for (const key of childRecordEnvironmentKeys) vi.stubEnv(key, undefined);
+  await run();
 }
 
 async function makeTempHome(): Promise<string> {
@@ -647,31 +632,9 @@ afterEach(async () => {
   for (const dir of tempDirs.splice(0)) {
     await rm(dir, { recursive: true, force: true });
   }
-  if (originalKimiCodeHome === undefined) {
-    delete process.env['KIMI_CODE_HOME'];
-  } else {
-    process.env['KIMI_CODE_HOME'] = originalKimiCodeHome;
-  }
-  delete process.env['KIMI_CODE_OAUTH_HOST'];
-  resetKimiRegionCache();
-  if (originalVisual === undefined) {
-    delete process.env['VISUAL'];
-  } else {
-    process.env['VISUAL'] = originalVisual;
-  }
-  if (originalPluginMarketplaceUrl === undefined) {
-    delete process.env['KIMI_CODE_PLUGIN_MARKETPLACE_URL'];
-  } else {
-    process.env['KIMI_CODE_PLUGIN_MARKETPLACE_URL'] = originalPluginMarketplaceUrl;
-  }
-  if (originalEditor === undefined) {
-    delete process.env['EDITOR'];
-  } else {
-    process.env['EDITOR'] = originalEditor;
-  }
 });
 
-useKimiServices();
+const kimiServices = useKimiServices();
 
 describe('KimiTUI message flow', () => {
   it('tracks editor shortcut and paste hooks', async () => {
@@ -679,8 +642,8 @@ describe('KimiTUI message flow', () => {
     harness.track.mockClear();
 
     driver.state.editor.handleInput('\u001F');
-    delete process.env['VISUAL'];
-    delete process.env['EDITOR'];
+    vi.stubEnv('VISUAL', undefined);
+    vi.stubEnv('EDITOR', undefined);
     driver.state.editor.onOpenExternalEditor?.();
     driver.state.editor.onToggleToolExpand?.();
     driver.state.editor.onTextPaste?.();
@@ -706,7 +669,7 @@ describe('KimiTUI message flow', () => {
     driver.handleUserInput('hello');
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
     });
     expect(harness.createSession).toHaveBeenCalledTimes(1);
     expect(harness.createSession).toHaveBeenCalledWith({
@@ -807,6 +770,7 @@ describe('KimiTUI message flow', () => {
       expect(session.promptWithSkills).toHaveBeenCalledWith(
         '/skill:my-skill src/app.ts',
         [{ name: 'my-skill', args: 'src/app.ts' }],
+        { promptId: expect.any(String) },
       );
       expect(driver.state.transcriptEntries.filter((entry) => entry.kind === 'user')).toMatchObject([
         { content: '/skill:my-skill src/app.ts' },
@@ -844,6 +808,7 @@ describe('KimiTUI message flow', () => {
       expect(session.promptWithSkills).toHaveBeenCalledWith(
         'please /skill:review and /skill:security this change',
         [{ name: 'review' }, { name: 'security' }],
+        { promptId: expect.any(String) },
       );
     });
     expect(session.prompt).not.toHaveBeenCalled();
@@ -867,7 +832,7 @@ describe('KimiTUI message flow', () => {
     await vi.waitFor(() => {
       expect(session.promptWithSkills).toHaveBeenCalledWith('/skill:review', [
         expect.objectContaining({ name: 'review', path }),
-      ]);
+      ], { promptId: expect.any(String) });
     });
   });
 
@@ -890,7 +855,7 @@ describe('KimiTUI message flow', () => {
     await vi.waitFor(() => {
       expect(session.promptWithSkills).toHaveBeenCalledWith(command, [
         expect.objectContaining({ path }),
-      ]);
+      ], { promptId: expect.any(String) });
     });
   });
 
@@ -967,7 +932,7 @@ describe('KimiTUI message flow', () => {
     await vi.waitFor(() => {
       expect(session.promptWithSkills).toHaveBeenCalledWith('/skill:review', [
         expect.objectContaining({ name: 'review', path }),
-      ]);
+      ], { promptId: expect.any(String) });
     });
     const entry = driver.state.transcriptEntries.find((item) => item.kind === 'user' && item.content === '/skill:review');
     expect(entry?.inlineSkillActivations).toEqual([
@@ -1041,8 +1006,7 @@ describe('KimiTUI message flow', () => {
     const { tmpdir } = await import('node:os');
     const { join } = await import('pathe');
     const home = await mkdtemp(join(tmpdir(), 'kimi-skill-history-variants-'));
-    const previousHome = process.env['KIMI_CODE_HOME'];
-    process.env['KIMI_CODE_HOME'] = home;
+    vi.stubEnv('KIMI_CODE_HOME', home);
     const file = getInputHistoryFile(driver.state.appState.workDir);
     const text = '/skill:review';
     const entries = driver as unknown as {
@@ -1063,8 +1027,6 @@ describe('KimiTUI message flow', () => {
       await (driver as unknown as { loadPersistedInputHistory(): Promise<void> }).loadPersistedInputHistory();
       expect(paths()).toEqual([pathB, pathA]);
     } finally {
-      if (previousHome === undefined) delete process.env['KIMI_CODE_HOME'];
-      else process.env['KIMI_CODE_HOME'] = previousHome;
       await rm(home, { recursive: true, force: true });
     }
   });
@@ -1086,8 +1048,7 @@ describe('KimiTUI message flow', () => {
     const { tmpdir } = await import('node:os');
     const { join } = await import('pathe');
     const home = await mkdtemp(join(tmpdir(), 'kimi-skill-input-history-'));
-    const previousHome = process.env['KIMI_CODE_HOME'];
-    process.env['KIMI_CODE_HOME'] = home;
+    vi.stubEnv('KIMI_CODE_HOME', home);
     const file = getInputHistoryFile(driver.state.appState.workDir);
     const pathA = '/work/A/review/SKILL.md';
     const pathB = '/work/B/review/SKILL.md';
@@ -1148,8 +1109,6 @@ describe('KimiTUI message flow', () => {
       expect(driver.skillVariantPathForCommand('skill:review', 0)).toBe(pathB);
       expect(driver.skillVariantPathForCommand('skill:review', 14)).toBe(pathB);
     } finally {
-      if (previousHome === undefined) delete process.env['KIMI_CODE_HOME'];
-      else process.env['KIMI_CODE_HOME'] = previousHome;
       await rm(home, { recursive: true, force: true });
     }
   });
@@ -1171,8 +1130,7 @@ describe('KimiTUI message flow', () => {
     const { tmpdir } = await import('node:os');
     const { join } = await import('pathe');
     const home = await mkdtemp(join(tmpdir(), 'kimi-skill-history-dedupe-'));
-    const previousHome = process.env['KIMI_CODE_HOME'];
-    process.env['KIMI_CODE_HOME'] = home;
+    vi.stubEnv('KIMI_CODE_HOME', home);
     try {
       driver.restoreInputText('/skill:review alpha', [{ skillName: 'review', path: pathA, start: 0 }]);
       await driver.persistInputHistory('/skill:review alpha');
@@ -1206,8 +1164,6 @@ describe('KimiTUI message flow', () => {
       expect(driver.state.editor.getText()).toBe('repeat me');
       expect(driver.skillVariantPathForCommand('skill:review', 0)).toBeUndefined();
     } finally {
-      if (previousHome === undefined) delete process.env['KIMI_CODE_HOME'];
-      else process.env['KIMI_CODE_HOME'] = previousHome;
       await rm(home, { recursive: true, force: true });
     }
   });
@@ -1289,6 +1245,7 @@ describe('KimiTUI message flow', () => {
       expect(session.promptWithSkills).toHaveBeenCalledWith(
         '/skill:review check this /skill:security',
         [{ name: 'review' }, { name: 'security' }],
+        { promptId: expect.any(String) },
       );
     });
     expect(session.activateSkill).not.toHaveBeenCalled();
@@ -1319,7 +1276,7 @@ describe('KimiTUI message flow', () => {
     await vi.waitFor(() => {
       expect(session.promptWithSkills).toHaveBeenCalledWith('/skill:review check /skill:review', [
         { name: 'review' },
-      ]);
+      ], { promptId: expect.any(String) });
     });
     expect(session.activateSkill).not.toHaveBeenCalled();
   });
@@ -1357,6 +1314,7 @@ describe('KimiTUI message flow', () => {
           { type: 'text', text: ' /skill:security' },
         ],
         [{ name: 'review' }, { name: 'security' }],
+        { promptId: expect.any(String) },
       );
     });
   });
@@ -1388,6 +1346,7 @@ describe('KimiTUI message flow', () => {
       expect(session.promptWithSkills).toHaveBeenCalledWith(
         '/skill:review\ncheck this /skill:security',
         [{ name: 'review' }, { name: 'security' }],
+        { promptId: expect.any(String) },
       );
     });
     expect(session.prompt).not.toHaveBeenCalled();
@@ -1419,6 +1378,7 @@ describe('KimiTUI message flow', () => {
       expect(session.promptWithSkills).toHaveBeenCalledWith(
         '/dance please use /skill:review',
         [{ name: 'review' }],
+        { promptId: expect.any(String) },
       );
     });
     expect(session.prompt).not.toHaveBeenCalled();
@@ -1459,7 +1419,7 @@ describe('KimiTUI message flow', () => {
     driver.state.editor.handleInput('\r');
 
     await vi.waitFor(() => {
-      expect(session.promptWithSkills).toHaveBeenCalledWith(input, skills);
+      expect(session.promptWithSkills).toHaveBeenCalledWith(input, skills, { promptId: expect.any(String) });
     });
     expect(driver.state.queuedMessages).toEqual([]);
     expect(driver.state.appState.goal?.status).toBe('active');
@@ -2480,7 +2440,7 @@ describe('KimiTUI message flow', () => {
 
     resolveCreate(lazySession);
     await vi.waitFor(() => {
-      expect(lazySession.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(lazySession.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
       expect(stripSgr(renderTranscript(driver))).toContain('Cannot /new while streaming');
     });
     expect(harness.createSession).toHaveBeenCalledTimes(1);
@@ -2577,7 +2537,7 @@ describe('KimiTUI message flow', () => {
 
     resolveCreate(lazySession);
     await vi.waitFor(() => {
-      expect(lazySession.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(lazySession.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
       expect(lazySession.setThinking).toHaveBeenCalledWith('low');
       expect(stripSgr(renderTranscript(driver))).toContain('Thinking set to low.');
       expect(stripSgr(renderTranscript(driver))).not.toContain('Takes effect from the next turn.');
@@ -2713,7 +2673,7 @@ describe('KimiTUI message flow', () => {
 
     resolveCreate(lazySession);
     await vi.waitFor(() => {
-      expect(lazySession.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(lazySession.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
       expect(stripSgr(renderTranscript(driver))).toContain('Cannot switch sessions while streaming');
     });
     expect(harness.resumeSession).not.toHaveBeenCalled();
@@ -2737,7 +2697,7 @@ describe('KimiTUI message flow', () => {
     driver.handleUserInput('hello');
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
     });
     expect(harness.createSession).toHaveBeenCalledWith(
       expect.objectContaining({ model: 'k2', thinking: 'high' }),
@@ -2768,7 +2728,7 @@ describe('KimiTUI message flow', () => {
     driver.handleUserInput('hello');
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
     });
     expect(harness.createSession).toHaveBeenCalledWith(
       expect.objectContaining({ planMode: undefined }),
@@ -2786,7 +2746,7 @@ describe('KimiTUI message flow', () => {
     driver.handleUserInput('hello');
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
     });
     expect(harness.createSession).toHaveBeenCalledWith(
       expect.objectContaining({ planMode: true }),
@@ -2808,7 +2768,7 @@ describe('KimiTUI message flow', () => {
     driver.handleUserInput('ls');
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
     });
     expect(runShellCommand).not.toHaveBeenCalled();
     expect(driver.state.queuedMessages).toEqual([
@@ -2859,7 +2819,7 @@ describe('KimiTUI message flow', () => {
     driver.handleUserInput('/skill:my-skill');
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
     });
     expect(session.activateSkill).not.toHaveBeenCalled();
     expect(harness.createSession).toHaveBeenCalledTimes(1);
@@ -2885,7 +2845,7 @@ describe('KimiTUI message flow', () => {
 
   it('mentions files from persisted workspace directories before the lazy session', async () => {
     const root = await makeTempHome();
-    process.env['KIMI_CODE_HOME'] = join(root, 'home');
+    vi.stubEnv('KIMI_CODE_HOME', join(root, 'home'));
     const workDir = join(root, 'primary');
     const extraDir = join(root, 'extra');
     await mkdir(join(extraDir, 'src'), { recursive: true });
@@ -3010,7 +2970,7 @@ describe('KimiTUI message flow', () => {
 
   it('hydrates lazy config defaults on a sessionless /reload (v2 engine)', async () => {
     const homeDir = await makeTempHome();
-    process.env['KIMI_CODE_HOME'] = homeDir;
+    vi.stubEnv('KIMI_CODE_HOME', homeDir);
     const session = makeSession({ id: 'ses-lazy' });
     const getConfig = vi.fn(
       async (): Promise<{ models: Record<string, unknown>; defaultModel?: string }> => ({
@@ -3038,7 +2998,7 @@ describe('KimiTUI message flow', () => {
 
   it('clears stale lazy defaults when the default model is removed (v2 engine)', async () => {
     const homeDir = await makeTempHome();
-    process.env['KIMI_CODE_HOME'] = homeDir;
+    vi.stubEnv('KIMI_CODE_HOME', homeDir);
     const session = makeSession({ id: 'ses-lazy' });
     const getConfig = vi.fn(
       async (): Promise<{ models: Record<string, unknown>; defaultModel?: string }> => ({
@@ -3132,7 +3092,7 @@ describe('KimiTUI message flow', () => {
 
   it('clears the stale permission default when it is removed from config (v2 engine)', async () => {
     const homeDir = await makeTempHome();
-    process.env['KIMI_CODE_HOME'] = homeDir;
+    vi.stubEnv('KIMI_CODE_HOME', homeDir);
     const session = makeSession({ id: 'ses-lazy' });
     const getConfig = vi.fn(
       async (): Promise<{
@@ -3195,7 +3155,7 @@ describe('KimiTUI message flow', () => {
     driver.handleUserInput('hello');
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
     });
     expect(harness.createSession).toHaveBeenCalledWith(
       expect.objectContaining({ planMode: undefined }),
@@ -3244,7 +3204,7 @@ describe('KimiTUI message flow', () => {
     driver.handleUserInput('hello');
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
     });
     expect(harness.createSession).toHaveBeenCalledWith(
       expect.objectContaining({ permission: 'yolo' }),
@@ -3331,7 +3291,7 @@ describe('KimiTUI message flow', () => {
   });
 
   it('tracks theme changes from slash commands', async () => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
     const { driver, harness } = await makeDriver();
     harness.track.mockClear();
 
@@ -3346,7 +3306,7 @@ describe('KimiTUI message flow', () => {
 
   it('dispatches /reload-tui without reloading the active session', async () => {
     const homeDir = await makeTempHome();
-    process.env['KIMI_CODE_HOME'] = homeDir;
+    vi.stubEnv('KIMI_CODE_HOME', homeDir);
     await writeFile(
       join(homeDir, 'tui.toml'),
       `
@@ -3373,7 +3333,7 @@ command = "vim"
 
   it('dispatches /reload through session reload and applies tui.toml', async () => {
     const homeDir = await makeTempHome();
-    process.env['KIMI_CODE_HOME'] = homeDir;
+    vi.stubEnv('KIMI_CODE_HOME', homeDir);
     await writeFile(join(homeDir, 'tui.toml'), 'theme = "light"\n', 'utf-8');
     const { driver, session, harness } = await makeDriver();
     harness.track.mockClear();
@@ -3402,7 +3362,7 @@ command = "vim"
   it('prints the sign-up page and GitHub Issues links when not signed in', async () => {
     vi.stubEnv('KIMI_CODE_OAUTH_HOST', 'https://auth.kimi.com');
     resetKimiRegionCache();
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
     const { driver, harness } = await makeDriver(makeSession());
     harness.feedbackAvailability.mockResolvedValueOnce({ kind: 'needs-login' });
     const feedbackDriver = driver as unknown as FeedbackDriver;
@@ -3866,7 +3826,7 @@ command = "vim"
 
     driver.handleUserInput('hello');
 
-    expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+    expect(session.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
     expect(driver.state.appState.streamingPhase).not.toBe('idle');
     expect(driver.state.appState.streamingPhase).toBe('waiting');
     expect(driver.state.livePane.mode).toBe('waiting');
@@ -4434,45 +4394,36 @@ command = "vim"
 
   it('removes debug timing status from undone turns', async () => {
     const { driver, session } = await makeDriver();
-    const previousDebug = process.env['KIMI_CODE_DEBUG'];
-    process.env['KIMI_CODE_DEBUG'] = '1';
-    try {
-      driver.handleUserInput('hello');
-      driver.sessionEventHandler.handleEvent(
-        {
-          type: 'turn.step.completed',
-          agentId: 'main',
-          sessionId: 'ses-1',
-          turnId: 1,
-          step: 1,
-          llmFirstTokenLatencyMs: 120,
-          llmStreamDurationMs: 800,
-        } as Event,
-        () => {},
-      );
+    vi.stubEnv('KIMI_CODE_DEBUG', '1');
+    driver.handleUserInput('hello');
+    driver.sessionEventHandler.handleEvent(
+      {
+        type: 'turn.step.completed',
+        agentId: 'main',
+        sessionId: 'ses-1',
+        turnId: 1,
+        step: 1,
+        llmFirstTokenLatencyMs: 120,
+        llmStreamDurationMs: 800,
+      } as Event,
+      () => {},
+    );
 
-      await vi.waitFor(() => {
-        expect(stripSgr(renderTranscript(driver))).toContain('[Debug]');
-      });
+    await vi.waitFor(() => {
+      expect(stripSgr(renderTranscript(driver))).toContain('[Debug]');
+    });
 
-      driver.state.appState.streamingPhase = 'idle';
-      driver.handleUserInput('/undo');
-      await confirmUndoSelection(driver);
+    driver.state.appState.streamingPhase = 'idle';
+    driver.handleUserInput('/undo');
+    await confirmUndoSelection(driver);
 
-      await vi.waitFor(() => {
-        expect(session.undoHistory).toHaveBeenCalledWith(1);
-      });
+    await vi.waitFor(() => {
+      expect(session.undoHistory).toHaveBeenCalledWith(1);
+    });
 
-      const transcript = stripSgr(renderTranscript(driver));
-      expect(transcript).not.toContain('hello');
-      expect(transcript).not.toContain('[Debug]');
-    } finally {
-      if (previousDebug === undefined) {
-        delete process.env['KIMI_CODE_DEBUG'];
-      } else {
-        process.env['KIMI_CODE_DEBUG'] = previousDebug;
-      }
-    }
+    const transcript = stripSgr(renderTranscript(driver));
+    expect(transcript).not.toContain('hello');
+    expect(transcript).not.toContain('[Debug]');
   });
 
   it('undoes multiple turns when a count is provided', async () => {
@@ -4865,21 +4816,22 @@ command = "vim"
         await vi.waitFor(() => {
           expect(session.promptWithSkills).toHaveBeenCalled();
         });
-        if (delivery === 'enter') expect(session.promptWithSkills).toHaveBeenCalledWith(
-          '/skill:review    explain this', [{ name: 'review', args: 'explain this' }],
-        );
-        else expect(session.promptWithSkills).toHaveBeenCalledWith(
+        const options = delivery === 'enter'
+          ? { promptId: anyPromptId }
+          : { steerIfActive: true, promptId: anyPromptId };
+        expect(session.promptWithSkills).toHaveBeenCalledWith(
           '/skill:review    explain this',
           [{ name: 'review', args: 'explain this' }],
-          { steerIfActive: true, promptId: anyPromptId },
+          options,
         );
       }
     }
   });
 
   it('keeps a pending skill video when another input creates the first session', async () => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
-    const sourcePath = join(process.env['KIMI_CODE_HOME'], 'example.mp4');
+    const home = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', home);
+    const sourcePath = join(home, 'example.mp4');
     await writeFile(sourcePath, 'example video');
     const session = makeSession({
       listSkills: vi.fn(async () => [
@@ -4920,7 +4872,7 @@ command = "vim"
   });
 
   it('keeps queued image parts aligned when one stashed skill attachment was removed', async () => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
     const { driver, session } = await makeDriver();
     const imageStore = (driver as unknown as { imageStore: ImageAttachmentStore }).imageStore;
     const first = imageStore.addImage(new Uint8Array([1]), 'image/png', 1, 1, undefined, 'file-first');
@@ -4997,8 +4949,9 @@ command = "vim"
   });
 
   it.each(['drain', 'steer'])('uses the cached skill video argument instead of an expired queued video part (%s)', async (delivery) => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
-    const sourcePath = join(process.env['KIMI_CODE_HOME'], 'example.mp4');
+    const home = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', home);
+    const sourcePath = join(home, 'example.mp4');
     await writeFile(sourcePath, 'example video');
     const session = makeSession({
       listSkills: vi.fn(async () => [
@@ -5050,7 +5003,8 @@ command = "vim"
   });
 
   it.each(['image', 'video'])('preserves skill media arguments when the cache hint starts a new session (%s)', async (kind) => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
+    const home = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', home);
     const listSkills = vi.fn(async () => [
       { name: 'review', description: 'Review skill', path: '/tmp/review', source: 'user' },
     ]);
@@ -5081,7 +5035,7 @@ command = "vim"
     const imageStore = (driver as unknown as { imageStore: ImageAttachmentStore }).imageStore;
     const attachment = kind === 'image'
       ? stagedImage(imageStore, 'file-cached-skill')
-      : imageStore.addVideo('video/mp4', join(process.env['KIMI_CODE_HOME'], 'example.mp4'));
+      : imageStore.addVideo('video/mp4', join(home, 'example.mp4'));
     if (attachment.kind === 'video') {
       await writeFile(attachment.sourcePath, 'example video');
       imageStore.completeVideo(attachment, {
@@ -5132,8 +5086,9 @@ command = "vim"
     { prefix: 'watch /skill:review', skills: [{ name: 'review' }] },
     { prefix: '/skill:review /skill:security', skills: [{ name: 'review' }, { name: 'security' }] },
   ])('waits for a pending video before submitting a skill prompt ($prefix)', async ({ prefix, skills }) => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
-    const sourcePath = join(process.env['KIMI_CODE_HOME'], 'example.mp4');
+    const home = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', home);
+    const sourcePath = join(home, 'example.mp4');
     await writeFile(sourcePath, 'example video');
     const session = makeSession({
       listSkills: vi.fn(async () => [
@@ -5170,6 +5125,7 @@ command = "vim"
           { type: 'video_url', videoUrl: { url: 'kimi-file://file-skill-video' } },
         ],
         skills,
+        { promptId: expect.any(String) },
       );
     });
     expect(driver.state.transcriptEntries).toContainEqual(expect.objectContaining({
@@ -5341,7 +5297,7 @@ command = "vim"
   });
 
   it('releases every queued use of shared media when the queue is discarded', async () => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
     const { driver, harness } = await makeDriver();
     const imageStore = (driver as unknown as { imageStore: ImageAttachmentStore }).imageStore;
     const attachment = stagedImage(imageStore, 'file-queued');
@@ -5448,8 +5404,9 @@ command = "vim"
   it.each(['/skill:review', 'check /skill:review'])(
     'retries a failed skill video from input history (%s)',
     async (prefix) => {
-      process.env['KIMI_CODE_HOME'] = await makeTempHome();
-      const sourcePath = join(process.env['KIMI_CODE_HOME'], 'example.mp4');
+      const home = await makeTempHome();
+      vi.stubEnv('KIMI_CODE_HOME', home);
+      const sourcePath = join(home, 'example.mp4');
       await writeFile(sourcePath, 'example video');
       const promptWithSkills = vi.fn(async (_input: unknown) => {})
         .mockRejectedValueOnce(new Error('Skill dispatch failed'))
@@ -5521,7 +5478,7 @@ command = "vim"
       expect(session.promptWithSkills).toHaveBeenCalledWith([
         { type: 'text', text: 'watch /skill:review ' },
         { type: 'video_url', videoUrl: { url: 'kimi-file://file-retried-skill' } },
-      ], [{ name: 'review' }]);
+      ], [{ name: 'review' }], { promptId: expect.any(String) });
     });
     emitTurn(driver, 1);
     await vi.waitFor(() => { expect(harness.deleteFile).toHaveBeenCalledWith('file-retried-skill'); });
@@ -5561,7 +5518,7 @@ command = "vim"
       const skills = input.startsWith('/skill:')
         ? [{ name: 'security', args: 'file.ts' }]
         : [{ name: 'security' }];
-      expect(session.promptWithSkills).toHaveBeenLastCalledWith(edited, skills);
+      expect(session.promptWithSkills).toHaveBeenLastCalledWith(edited, skills, { promptId: expect.any(String) });
       expect(driver.state.queuedMessages).toEqual([]);
     },
   );
@@ -5723,7 +5680,7 @@ command = "vim"
       (item) => { driver.sendQueuedMessage(session, item); },
     );
     await vi.waitFor(() => { expect(session.prompt).toHaveBeenCalledTimes(2); });
-    expect(session.prompt).toHaveBeenLastCalledWith('QUEUED_TAIL', { promptId: undefined });
+    expect(session.prompt).toHaveBeenLastCalledWith('QUEUED_TAIL', { promptId: expect.any(String) });
     expect(driver.state.queuedMessages.map((item) => item.text)).toEqual(['OUTSIDE']);
     expect(promptWithSkills).toHaveBeenCalledOnce();
   });
@@ -5810,7 +5767,7 @@ command = "vim"
   });
 
   it('keeps a skill steer media lease unclaimed by the previous turn until the consuming turn handoff', async () => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
     const session = makeSession({
       listSkills: vi.fn(async () => [
         { name: 'review', description: 'Review skill', path: '/tmp/review', source: 'user' },
@@ -6398,7 +6355,7 @@ command = "vim"
       (item) => { driver.sendQueuedMessage(session, item); },
     );
     await vi.waitFor(() => { expect(session.prompt).toHaveBeenCalledOnce(); });
-    expect(session.prompt).toHaveBeenCalledWith('newer', { promptId: undefined });
+    expect(session.prompt).toHaveBeenCalledWith('newer', { promptId: expect.any(String) });
     expect(promptWithSkills).toHaveBeenCalledTimes(2);
     expect(driver.state.queuedMessages).toEqual([]);
   });
@@ -6504,13 +6461,13 @@ command = "vim"
     driver.sendQueuedMessage(session, queued);
 
     expect(session.promptWithSkills).toHaveBeenCalledWith(
-      '/demo refactor auth and ui', [{ name: 'demo', args: 'refactor auth and ui' }],
+      '/demo refactor auth and ui', [{ name: 'demo', args: 'refactor auth and ui' }], { promptId: expect.any(String) },
     );
     expect(session.activateSkill).not.toHaveBeenCalled();
   });
 
   it('uses the existing media queue policy after the selected model changes', async () => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
     const session = makeSession({
       listSkills: vi.fn(async () => [
         { name: 'review', description: 'Review skill', path: '/tmp/review', source: 'user' },
@@ -6533,7 +6490,7 @@ command = "vim"
     driver.sendQueuedMessage(session, queued);
 
     await vi.waitFor(() => {
-      expect(session.promptWithSkills).toHaveBeenCalledWith(expect.any(Array), [{ name: 'review' }]);
+      expect(session.promptWithSkills).toHaveBeenCalledWith(expect.any(Array), [{ name: 'review' }], { promptId: expect.any(String) });
     });
     expect(driver.state.queuedMessages).toEqual([]);
   });
@@ -6576,7 +6533,7 @@ command = "vim"
     driver.sendQueuedMessage(session, queued);
 
     expect(session.promptWithSkills).toHaveBeenCalledWith(
-      '/demo refactor auth and ui', [{ name: 'demo', args: 'refactor auth and ui' }],
+      '/demo refactor auth and ui', [{ name: 'demo', args: 'refactor auth and ui' }], { promptId: expect.any(String) },
     );
     expect(session.activateSkill).not.toHaveBeenCalled();
   });
@@ -6632,7 +6589,7 @@ command = "vim"
       sendQueued,
     );
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('first', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('first', { promptId: expect.any(String) });
     });
     expect(session.compact).not.toHaveBeenCalled();
 
@@ -6643,7 +6600,7 @@ command = "vim"
     await vi.waitFor(() => {
       expect(session.compact).toHaveBeenCalledWith({ instruction: 'tidy up' });
     });
-    expect(session.prompt).not.toHaveBeenCalledWith('second', { promptId: undefined });
+    expect(session.prompt).not.toHaveBeenCalledWith('second', { promptId: expect.any(String) });
 
     driver.sessionEventHandler.handleEvent(
       { type: 'compaction.started', agentId: 'main', sessionId: 'ses-1', trigger: 'manual' } as Event,
@@ -6659,7 +6616,7 @@ command = "vim"
       sendQueued,
     );
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('second', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('second', { promptId: expect.any(String) });
     });
     expect(driver.state.queuedMessages).toEqual([]);
 
@@ -6767,7 +6724,7 @@ command = "vim"
 
     resolveSetModel();
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('after switch', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('after switch', { promptId: expect.any(String) });
     });
     expect(calls).toEqual([
       'compact',
@@ -6786,7 +6743,7 @@ command = "vim"
       sendQueued,
     );
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('typed during switch', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('typed during switch', { promptId: expect.any(String) });
     });
   });
 
@@ -7011,7 +6968,7 @@ command = "vim"
     );
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('after failed compaction', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('after failed compaction', { promptId: expect.any(String) });
     });
     expect(session.setModel).not.toHaveBeenCalled();
     expect(driver.state.queuedMessageDispatchPending).toBe(false);
@@ -7040,7 +6997,7 @@ command = "vim"
     );
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('after unable compaction', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('after unable compaction', { promptId: expect.any(String) });
     });
     expect(session.setModel).not.toHaveBeenCalled();
     const transcript = stripSgr(renderTranscript(driver)).replaceAll(/\s+/g, ' ');
@@ -7193,7 +7150,7 @@ command = "vim"
 
     resolveCreate(lazySession);
     await vi.waitFor(() => {
-      expect(lazySession.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(lazySession.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
     });
     expect(driver.state.queuedMessages).toEqual([
       expect.objectContaining({ mode: 'compact', text: '/compact' }),
@@ -7224,7 +7181,7 @@ command = "vim"
 
     resolveCreate(lazySession);
     await vi.waitFor(() => {
-      expect(lazySession.prompt).toHaveBeenCalledWith('hello', { promptId: undefined });
+      expect(lazySession.prompt).toHaveBeenCalledWith('hello', { promptId: expect.any(String) });
       expect(stripSgr(renderTranscript(driver))).toContain('A /compact is already queued.');
     });
     expect(driver.state.editor.getText()).toBe('/compact');
@@ -7256,7 +7213,7 @@ command = "vim"
     );
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('after compact', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('after compact', { promptId: expect.any(String) });
     });
     expect(session.compact).not.toHaveBeenCalled();
     expect(stripSgr(renderTranscript(driver))).toContain(
@@ -7325,7 +7282,7 @@ command = "vim"
     expect(driver.state.livePane.mode).toBe('idle');
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('after compact', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('after compact', { promptId: expect.any(String) });
     });
     expect(driver.state.appState.streamingPhase).toBe('waiting');
     expect(driver.state.queuedMessages).toEqual([]);
@@ -7377,7 +7334,7 @@ command = "vim"
     expect(driver.streamingUI.getTurnContext().turnId).toBeUndefined();
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('queued during auto compaction', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('queued during auto compaction', { promptId: expect.any(String) });
     });
     expect(driver.state.appState.streamingPhase).toBe('waiting');
     expect(driver.state.queuedMessages).toEqual([]);
@@ -7632,7 +7589,7 @@ command = "vim"
       await vi.advanceTimersByTimeAsync(1000);
 
       expect(session.compact).toHaveBeenCalledTimes(3);
-      expect(session.prompt).toHaveBeenCalledWith('next', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('next', { promptId: expect.any(String) });
       expect(driver.state.queuedMessages).toEqual([]);
       expect(stripSgr(renderTranscript(driver))).toContain('Failed to run queued /compact');
     } finally {
@@ -8211,7 +8168,7 @@ command = "vim"
         expect(session.promptWithSkills).toHaveBeenCalledWith(
           '/skill:review src/app.ts',
           [{ name: 'review', args: 'src/app.ts' }],
-          { steerIfActive: true },
+          { steerIfActive: true, promptId: expect.any(String) },
         );
       });
       expect(session.steer).not.toHaveBeenCalled();
@@ -8271,7 +8228,7 @@ command = "vim"
     });
 
     it('shows a failed skill draft once after it is requeued and dispatched with its media', async () => {
-      process.env['KIMI_CODE_HOME'] = await makeTempHome();
+      vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
       const promptWithSkills = vi
         .fn(async (_input: unknown, _skills: unknown, _options?: unknown) => {})
         .mockRejectedValueOnce(new Error('network down'));
@@ -8299,7 +8256,7 @@ command = "vim"
         expect(promptWithSkills).toHaveBeenCalledTimes(2);
       });
       const skills = promptWithSkills.mock.calls[1]?.[1] as Array<{ args?: string }>;
-      const staged = /Attached image file: (\S+)/.exec(skills[0]?.args ?? '')?.[1];
+      const staged = /Attached image file: (.+)$/.exec(skills[0]?.args ?? '')?.[1];
       expect(staged !== undefined && existsSync(staged)).toBe(true);
       expect(userEntries(driver)).toEqual([expect.objectContaining({ content: text })]);
     });
@@ -8732,7 +8689,7 @@ command = "vim"
 
     driver.handleUserInput('first objective');
 
-    expect(session.prompt).toHaveBeenCalledWith('first objective', { promptId: undefined });
+    expect(session.prompt).toHaveBeenCalledWith('first objective', { promptId: expect.any(String) });
     expect(session.steer).not.toHaveBeenCalled();
   });
 
@@ -8868,7 +8825,7 @@ command = "vim"
     );
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('after the turn', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('after the turn', { promptId: expect.any(String) });
     });
     expect(session.steer).not.toHaveBeenCalled();
   });
@@ -8889,6 +8846,203 @@ command = "vim"
     driver.state.editor.onCtrlC?.();
 
     expect(session.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('resends a stop pressed before the engine accepted the prompt for that prompt only', async () => {
+    const { driver, session } = await makeDriver();
+    session.cancel.mockResolvedValueOnce(undefined).mockRejectedValueOnce(
+      Object.assign(new Error('prompt not found'), { code: 'prompt.not_found' }),
+    );
+
+    driver.handleUserInput('stop this prompt');
+    await vi.waitFor(() => {
+      expect(session.prompt).toHaveBeenCalledTimes(1);
+    });
+    const promptId = (session.prompt.mock.calls[0] as unknown as [unknown, { promptId: string }])[1].promptId;
+    expect(driver.state.appState.streamingPhase).toBe('waiting');
+    driver.state.editor.onEscape?.();
+    expect(session.cancel).toHaveBeenCalledTimes(1);
+    expect(session.cancel).toHaveBeenLastCalledWith();
+
+    driver.sessionEventHandler.handleEvent(
+      { type: 'prompt.submitted', agentId: 'main', sessionId: 'ses-1', promptId: 'other-prompt' } as unknown as Event,
+      () => {},
+    );
+    expect(session.cancel).toHaveBeenCalledTimes(1);
+
+    driver.sessionEventHandler.handleEvent(
+      { type: 'prompt.submitted', agentId: 'main', sessionId: 'ses-1', promptId } as unknown as Event,
+      () => {},
+    );
+
+    expect(session.cancel).toHaveBeenCalledTimes(2);
+    expect(session.cancel).toHaveBeenLastCalledWith({ promptId });
+    await vi.waitFor(() => {
+      expect(stripSgr(renderTranscript(driver))).not.toContain('prompt not found');
+    });
+  });
+
+  it('resends a pre-turn stop for an inline skill prompt and settles on prompt.aborted', async () => {
+    const session = makeSession({
+      listSkills: vi.fn(async () => [
+        { name: 'review', description: 'Review skill', path: '/tmp/review', source: 'user' },
+      ]),
+    });
+    const { driver } = await makeDriver(session);
+    await (driver as unknown as { refreshSkillCommands(s: unknown): Promise<void> }).refreshSkillCommands(session);
+
+    driver.handleUserInput('/skill:review src/app.ts');
+    await vi.waitFor(() => {
+      expect(session.promptWithSkills).toHaveBeenCalledTimes(1);
+    });
+    const promptId = (session.promptWithSkills.mock.calls[0] as unknown as [unknown, unknown, { promptId: string }])[2].promptId;
+    expect(driver.state.appState.streamingPhase).toBe('waiting');
+
+    driver.state.editor.onEscape?.();
+    expect(session.cancel).toHaveBeenCalledTimes(1);
+    expect(session.cancel).toHaveBeenLastCalledWith();
+
+    driver.sessionEventHandler.handleEvent(
+      { type: 'prompt.submitted', agentId: 'main', sessionId: 'ses-1', promptId } as unknown as Event,
+      () => {},
+    );
+    expect(session.cancel).toHaveBeenCalledTimes(2);
+    expect(session.cancel).toHaveBeenLastCalledWith({ promptId });
+
+    driver.sessionEventHandler.handleEvent(
+      { type: 'prompt.aborted', agentId: 'main', sessionId: 'ses-1', promptId } as unknown as Event,
+      () => {},
+    );
+    expect(driver.state.appState.streamingPhase).toBe('idle');
+    expect(stripSgr(renderTranscript(driver))).toContain('Interrupted by user');
+  });
+
+  it('resends a pre-turn stop for an idle skill steer and clears its pending marker on prompt.aborted', async () => {
+    const session = makeSession({
+      promptWithSkills: vi.fn(async (_input: unknown, _skills: unknown, options?: { promptId?: string }) => ({
+        promptId: options!.promptId!,
+        createdAt: new Date().toISOString(),
+        state: 'queued' as const,
+        steered: false,
+      })),
+      listSkills: vi.fn(async () => [
+        { name: 'review', description: 'Review skill', path: '/tmp/review', source: 'user' },
+      ]),
+    });
+    const { driver } = await makeDriver(session);
+    await (driver as unknown as { refreshSkillCommands(s: unknown): Promise<void> }).refreshSkillCommands(session);
+
+    (
+      driver as unknown as {
+        steerMessage(
+          session: unknown,
+          input: ReadonlyArray<{
+            text: string;
+            inlineSkillActivations?: ReadonlyArray<{ skillName: string; start: number; args?: string }>;
+          }>,
+        ): void;
+      }
+    ).steerMessage(session, [
+      { text: '/skill:review src/app.ts', inlineSkillActivations: [{ skillName: 'review', start: 0, args: 'src/app.ts' }] },
+    ]);
+    await vi.waitFor(() => {
+      expect(session.promptWithSkills).toHaveBeenCalledTimes(1);
+      expect(driver.state.transcriptEntries.find((entry) => entry.kind === 'user')?.steerPending).toBe(true);
+    });
+    const promptId = (session.promptWithSkills.mock.calls[0] as unknown as [unknown, unknown, { promptId: string }])[2].promptId;
+    expect(driver.state.appState.streamingPhase).toBe('waiting');
+
+    driver.state.editor.onEscape?.();
+    driver.sessionEventHandler.handleEvent(
+      { type: 'prompt.submitted', agentId: 'main', sessionId: 'ses-1', promptId } as unknown as Event,
+      () => {},
+    );
+    expect(session.cancel).toHaveBeenLastCalledWith({ promptId });
+
+    driver.sessionEventHandler.handleEvent(
+      { type: 'prompt.aborted', agentId: 'main', sessionId: 'ses-1', promptId } as unknown as Event,
+      () => {},
+    );
+    expect(driver.state.appState.streamingPhase).toBe('idle');
+    expect(driver.state.transcriptEntries.find((entry) => entry.kind === 'user')?.steerPending).toBeUndefined();
+    expect(stripSgr(renderTranscript(driver))).toContain('Interrupted by user');
+  });
+
+  it('does not resend a pre-turn stop once turn.started has arrived', async () => {
+    const { driver, session } = await makeDriver();
+
+    driver.handleUserInput('already started');
+    await vi.waitFor(() => {
+      expect(session.prompt).toHaveBeenCalledTimes(1);
+    });
+    const promptId = (session.prompt.mock.calls[0] as unknown as [unknown, { promptId: string }])[1].promptId;
+    driver.state.editor.onEscape?.();
+    driver.sessionEventHandler.handleEvent(
+      { type: 'turn.started', agentId: 'main', sessionId: 'ses-1', turnId: 0, promptId, origin: { kind: 'user' } } as Event,
+      () => {},
+    );
+    driver.sessionEventHandler.handleEvent(
+      { type: 'prompt.submitted', agentId: 'main', sessionId: 'ses-1', promptId } as unknown as Event,
+      () => {},
+    );
+
+    expect(session.cancel).toHaveBeenCalledTimes(1);
+    expect(session.cancel).toHaveBeenLastCalledWith();
+  });
+
+  it('keeps pre-turn cancellation armed when another turn starts before this prompt is submitted', async () => {
+    const { driver, session } = await makeDriver();
+
+    driver.handleUserInput('queued behind notification turn');
+    await vi.waitFor(() => {
+      expect(session.prompt).toHaveBeenCalledTimes(1);
+    });
+    const promptId = (session.prompt.mock.calls[0] as unknown as [unknown, { promptId: string }])[1].promptId;
+
+    driver.sessionEventHandler.handleEvent(
+      {
+        type: 'turn.started',
+        agentId: 'main',
+        sessionId: 'ses-1',
+        turnId: 0,
+        promptId: 'task-notification',
+        origin: { kind: 'task' },
+      } as unknown as Event,
+      () => {},
+    );
+    driver.state.editor.onEscape?.();
+    driver.sessionEventHandler.handleEvent(
+      { type: 'prompt.submitted', agentId: 'main', sessionId: 'ses-1', promptId } as unknown as Event,
+      () => {},
+    );
+
+    expect(session.cancel).toHaveBeenCalledWith({ promptId });
+  });
+
+  it('shows Interrupted by user and returns to idle when the sent prompt is aborted before its turn starts', async () => {
+    const { driver, session } = await makeDriver();
+
+    driver.handleUserInput('stop before starting');
+    await vi.waitFor(() => {
+      expect(session.prompt).toHaveBeenCalledTimes(1);
+    });
+    const promptId = (session.prompt.mock.calls[0] as unknown as [unknown, { promptId: string }])[1].promptId;
+    expect(driver.state.appState.streamingPhase).toBe('waiting');
+
+    driver.sessionEventHandler.handleEvent(
+      { type: 'prompt.aborted', agentId: 'main', sessionId: 'ses-1', promptId: 'another-client' } as unknown as Event,
+      () => {},
+    );
+    expect(driver.state.appState.streamingPhase).toBe('waiting');
+
+    driver.sessionEventHandler.handleEvent(
+      { type: 'prompt.aborted', agentId: 'main', sessionId: 'ses-1', promptId } as unknown as Event,
+      () => {},
+    );
+
+    expect(driver.state.appState.streamingPhase).toBe('idle');
+    expect(driver.state.livePane.mode).toBe('idle');
+    expect(stripSgr(renderTranscript(driver))).toContain('Interrupted by user');
   });
 
   it('returns to idle and allows /clear after cancelling ReadMediaFile', async () => {
@@ -10957,8 +11111,9 @@ capabilities = ["image_in", "video_in"]
   });
 
   it.each(['ready', 'timeout', 'closed'] as const)('keeps a pending BTW skill video with its intended recipient (%s)', async (outcome) => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
-    const sourcePath = join(process.env['KIMI_CODE_HOME'], 'example.mp4');
+    const home = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', home);
+    const sourcePath = join(home, 'example.mp4');
     await writeFile(sourcePath, 'example video');
     const session = makeSession({
       listSkills: vi.fn(async () => [
@@ -11165,8 +11320,9 @@ capabilities = ["image_in", "video_in"]
   });
 
   it('cancels a BTW skill prompt still waiting for media ingestion', async () => {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
-    const sourcePath = join(process.env['KIMI_CODE_HOME'], 'example.mp4');
+    const home = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', home);
+    const sourcePath = join(home, 'example.mp4');
     await writeFile(sourcePath, 'example video');
     const session = makeSession({
       listSkills: vi.fn(async () => [
@@ -12298,7 +12454,7 @@ capabilities = ["image_in", "video_in"]
     resolveInit?.();
 
     await vi.waitFor(() => {
-      expect(session.prompt).toHaveBeenCalledWith('apply after init', { promptId: undefined });
+      expect(session.prompt).toHaveBeenCalledWith('apply after init', { promptId: expect.any(String) });
     });
     expect(driver.state.queuedMessages).toEqual([]);
   });
@@ -13865,7 +14021,7 @@ capabilities = ["image_in", "video_in"]
       }),
       'utf8',
     );
-    process.env['KIMI_CODE_PLUGIN_MARKETPLACE_URL'] = marketplacePath;
+    vi.stubEnv('KIMI_CODE_PLUGIN_MARKETPLACE_URL', marketplacePath);
     const session = makeSession();
     const { driver } = await makeDriver(session);
 
@@ -13921,7 +14077,7 @@ capabilities = ["image_in", "video_in"]
       }),
       'utf8',
     );
-    process.env['KIMI_CODE_PLUGIN_MARKETPLACE_URL'] = marketplacePath;
+    vi.stubEnv('KIMI_CODE_PLUGIN_MARKETPLACE_URL', marketplacePath);
     const installPlugin = vi.fn(async () => {
       throw new Error('install failed');
     });
@@ -14076,35 +14232,26 @@ capabilities = ["image_in", "video_in"]
   });
 
   it('installs default marketplace entries through plain install', async () => {
-    const originalFetch = globalThis.fetch;
-    const originalBaseUrl = process.env['KIMI_CODE_BASE_URL'];
-    process.env['KIMI_CODE_BASE_URL'] = 'https://api.kimi.com/coding/v1';
     const { KimiOAuthToolkit } = await import('@moonshot-ai/kimi-code-oauth');
     const tokenProvider = vi.spyOn(KimiOAuthToolkit.prototype, 'tokenProvider').mockReturnValue({
       getAccessToken: async () => 'managed-token',
     });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              plugins: [
-                {
-                  id: 'kimi-datasource',
-                  version: '1.0.0',
-                  sha256sum: 'a'.repeat(64),
-                  platforms: ['macos', 'windows', 'linux'],
-                  distribution: { category: 'official' },
-                  displayName: 'Kimi Datasource',
-                  description: 'Datasource plugin',
-                  source: 'https://code.kimi.com/kimi-code/plugins/official/kimi-datasource.zip',
-                },
-              ],
-            }),
-          ),
-      ),
-    );
+    const services = kimiServices();
+    const earlierCatalogRequests = services.requests('plugin-marketplace').length;
+    services.pluginMarketplace({
+      plugins: [
+        {
+          id: 'kimi-datasource',
+          version: '1.0.0',
+          sha256sum: 'a'.repeat(64),
+          platforms: ['macos', 'windows', 'linux'],
+          distribution: { category: 'official' },
+          displayName: 'Kimi Datasource',
+          description: 'Datasource plugin',
+          source: 'https://code.kimi.com/kimi-code/plugins/official/kimi-datasource.zip',
+        },
+      ],
+    });
     const session = makeSession();
     const { driver } = await makeDriver(session);
 
@@ -14130,24 +14277,20 @@ capabilities = ["image_in", "video_in"]
           marketplaceSource: undefined,
         });
       });
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        kimiCodePluginMarketplaceUrl(),
-        expect.objectContaining({ headers: expect.any(Headers) }),
-      );
+      const catalogRequests = services.requests('plugin-marketplace').slice(earlierCatalogRequests);
+      expect(catalogRequests.length).toBeGreaterThan(0);
+      for (const request of catalogRequests) {
+        expect(`${services.origin}${request.path}`).toBe(kimiCodePluginMarketplaceUrl());
+        expect(request.authorization).toBe('Bearer managed-token');
+      }
     } finally {
       tokenProvider.mockRestore();
-      if (originalBaseUrl === undefined) {
-        delete process.env['KIMI_CODE_BASE_URL'];
-      } else {
-        process.env['KIMI_CODE_BASE_URL'] = originalBaseUrl;
-      }
-      vi.stubGlobal('fetch', originalFetch);
     }
   });
 
   it('shows an inline Official error when the marketplace is unreachable, keeping the panel open', async () => {
     const originalFetch = globalThis.fetch;
-    process.env['KIMI_CODE_PLUGIN_MARKETPLACE_URL'] = 'https://example.test/marketplace.json';
+    vi.stubEnv('KIMI_CODE_PLUGIN_MARKETPLACE_URL', 'https://example.test/marketplace.json');
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
@@ -16308,7 +16451,7 @@ describe('activity bar Ctrl+B hint', () => {
     check: (driver: MessageDriver) => Promise<void> | void,
     opening: 'started' | 'preview' = 'started',
   ): Promise<void> {
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
     const base = makeStartupInput();
     const { driver, session } = await makeDriver(makeSession(), {}, {
       ...base,
@@ -16653,14 +16796,10 @@ describe('KimiTUI session rating survey', () => {
     resetSurveyPopupConfigCache(clientConfigs);
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it.each(['startup', 'switch', 'reload'] as const)(
     'reports cumulative user turns after a %s mount',
     async (mount) => {
-      process.env['KIMI_CODE_HOME'] = await makeTempHome();
+      vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
       vi.spyOn(Math, 'random').mockReturnValue(0);
       try {
         const session = makeSession();
@@ -16706,7 +16845,7 @@ describe('KimiTUI session rating survey', () => {
   it.each(['lazy', 'new-command'] as const)(
     'starts from zero when a new session is created through %s',
     async (creation) => {
-      process.env['KIMI_CODE_HOME'] = await makeTempHome();
+      vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
       vi.spyOn(Math, 'random').mockReturnValue(0);
       try {
         const session = makeSession({ getResumeState: vi.fn(() => undefined) });
@@ -16746,7 +16885,7 @@ describe('KimiTUI session rating survey', () => {
   it('runs the end-to-end rating flow after five user turns', async () => {
     vi.useFakeTimers();
     const homeDir = await makeTempHome();
-    process.env['KIMI_CODE_HOME'] = homeDir;
+    vi.stubEnv('KIMI_CODE_HOME', homeDir);
     vi.spyOn(Math, 'random').mockReturnValue(0);
     try {
       const { driver, harness } = await makeDriver();
@@ -16888,7 +17027,7 @@ describe('KimiTUI session rating survey', () => {
   it('shows the long-context survey once the context window crosses the threshold', async () => {
     vi.useFakeTimers();
     const homeDir = await makeTempHome();
-    process.env['KIMI_CODE_HOME'] = homeDir;
+    vi.stubEnv('KIMI_CODE_HOME', homeDir);
     vi.spyOn(Math, 'random').mockReturnValue(0);
     try {
       const { driver, harness } = await makeDriver();
@@ -16958,7 +17097,7 @@ describe('KimiTUI session rating survey', () => {
 
   it('ignores non-user turns for the survey warmup', async () => {
     vi.useFakeTimers();
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
     vi.spyOn(Math, 'random').mockReturnValue(0);
     try {
       const { driver } = await makeDriver();
@@ -17005,7 +17144,7 @@ describe('KimiTUI session rating survey', () => {
 
   it('counts user-slash skill and plugin command turns toward the survey warmup', async () => {
     vi.useFakeTimers();
-    process.env['KIMI_CODE_HOME'] = await makeTempHome();
+    vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
     vi.spyOn(Math, 'random').mockReturnValue(0);
     try {
       const { driver } = await makeDriver();

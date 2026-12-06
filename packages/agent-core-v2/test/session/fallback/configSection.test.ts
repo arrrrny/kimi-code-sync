@@ -1,7 +1,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { FALLBACK_MODEL_SECTION, FallbackModelConfigSchema, fallbackModelEnvBindings } from '#/app/kosongConfig/configSection';
+import { FALLBACK_MODEL_SECTION, FallbackModelConfigSchema, fallbackModelEnvBindings } from '#/features/providerCatalog/config/configSection';
 import { FALLBACK_MODEL_FLAG_ID } from '#/session/fallback/flag';
 import {
   resolveFallbackModel,

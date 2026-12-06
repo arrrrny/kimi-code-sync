@@ -6,8 +6,8 @@ import {
   keyEntries,
   resolveActiveKey,
   rotationEligibility,
-} from '#/provider-catalog/provider/apiKeyRotation';
-import { IProviderCatalogService } from '#/provider-catalog/providerCatalogService';
+} from '#/features/providerCatalog/catalog/provider/apiKeyRotation';
+import { IProviderCatalogService } from '#/features/providerCatalog/catalog/providerCatalogService';
 
 import {
   IAgentKeyRotationService,

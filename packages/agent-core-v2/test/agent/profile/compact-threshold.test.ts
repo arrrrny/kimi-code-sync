@@ -10,8 +10,8 @@ import { IAgentAgentsMdReminderService } from '#/agent/agentsMdReminder/agentsMd
 import { ISessionAgentProfileCatalog } from '#/session/sessionAgentProfileCatalog/sessionAgentProfileCatalog';
 import { IBootstrapService } from '#/app/bootstrap/bootstrap';
 import { IConfigService } from '#/app/config/config';
-import { type Model } from '#/provider-catalog/model/catalog';
-import { IProviderCatalogService } from '#/provider-catalog/providerCatalogService';
+import { type Model } from '#/features/providerCatalog/catalog/model/catalog';
+import { IProviderCatalogService } from '#/features/providerCatalog/catalog/providerCatalogService';
 import { ITelemetryService } from '#/app/telemetry/telemetry';
 import { IAgentScopeContext, makeAgentScopeContext } from '#/agent/scopeContext/scopeContext';
 import { IAgentStateService } from '#/agent/state/agentState';
@@ -28,7 +28,7 @@ import { ISessionInstructionsProvider } from '#/session/sessionInstructions/inst
 import { ISessionToolPolicy } from '#/session/sessionToolPolicy/sessionToolPolicy';
 import { ISessionWorkspaceContext } from '#/session/workspaceContext/workspaceContext';
 import { IEventDispatcher } from '#/state/eventDispatcher';
-import { IProviderDiscoveryService } from '#/app/kosongConfig/discovery';
+import { IProviderDiscoveryService } from '#/features/providerCatalog/config/discovery';
 
 import { registerTestAgentWire, registerTestEventDispatcher, testWireScope } from '../../wire/stubs';
 import { stubProviderDiscovery, type StubProviderDiscovery } from '../../stubs';

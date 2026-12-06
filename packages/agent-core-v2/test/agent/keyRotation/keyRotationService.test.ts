@@ -12,12 +12,12 @@ import type {
 } from '@moonshot-ai/core/llm/request';
 import type { LlmModule, Protocol } from '@moonshot-ai/core/llm/protocol/protocol';
 import type { LlmRemoteErrorMessage } from '@moonshot-ai/core/llm/response';
-import { createKeyedCredentialProvider } from '#/provider-catalog/provider/apiKeyRotation';
-import type { ProviderConfig } from '#/provider-catalog/provider/provider';
+import { createKeyedCredentialProvider } from '#/features/providerCatalog/catalog/provider/apiKeyRotation';
+import type { ProviderConfig } from '#/features/providerCatalog/catalog/provider/provider';
 import {
   ProviderCatalogService,
   type IProviderCatalogService,
-} from '#/provider-catalog/providerCatalogService';
+} from '#/features/providerCatalog/catalog/providerCatalogService';
 
 import { AgentKeyRotationService } from '#/agent/keyRotation/keyRotationService';
 

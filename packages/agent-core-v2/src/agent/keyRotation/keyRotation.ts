@@ -1,6 +1,6 @@
 import { createDecorator } from '#/_base/di/instantiation';
 
-import type { KeyRotationUnavailableReason } from '#/provider-catalog/provider/apiKeyRotation';
+import type { KeyRotationUnavailableReason } from '#/features/providerCatalog/catalog/provider/apiKeyRotation';
 
 export interface RotateApiKeyInput {
   readonly provider?: string;

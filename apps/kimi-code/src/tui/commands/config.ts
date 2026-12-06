@@ -1,7 +1,6 @@
 import {
   BETA_MASTER_CONFIG_KEY,
   ErrorCodes,
-  SECONDARY_DERIVED_MODEL_ALIAS,
   isKimiError,
   type BetaMasterSwitchState,
   type ExperimentalFeatureState,
@@ -9,8 +8,8 @@ import {
   type PermissionMode,
   type Session,
   type ThinkingEffort,
-  type SessionSummary,
-} from '@moonshot-ai/kimi-code-sdk';
+} from '@moonshot-ai/kimi-code-sdk/lite';
+import { SECONDARY_DERIVED_MODEL_ALIAS, type SessionSummary } from '@moonshot-ai/kimi-code-sdk';
 import { isKittyProtocolActive, TuiAltScreen } from '@moonshot-ai/pi-tui';
 
 import { EditorSelectorComponent } from '../components/dialogs/editor-selector';
@@ -1314,6 +1313,7 @@ async function applyEditorChoice(host: SlashCommandHost, value: string): Promise
 function pickerModelsForHost(host: SlashCommandHost): Record<string, ModelAlias> {
   return Object.fromEntries(
     Object.entries(host.state.appState.availableModels)
+      // oxlint-disable-next-line typescript/no-deprecated -- fork-owned picker filter: the runtime-synthesized secondary alias must stay out of the model list
       .filter(([alias]) => alias !== SECONDARY_DERIVED_MODEL_ALIAS)
       .map(([alias, model]) => [alias, effectiveModelForHost(host, model)]),
   );

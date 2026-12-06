@@ -4,11 +4,11 @@ import {
   COMPACTION_MODEL_ENV,
   COMPACTION_MODEL_SECTION,
   type CompactionModelConfig,
-} from '#/app/kosongConfig/configSection';
+} from '#/features/providerCatalog/config/configSection';
 import {
   COMPACTION_DERIVED_MODEL_ID,
   compactionModelPatch,
-} from '#/app/kosongConfig/compactionModelOverlay';
+} from '#/features/providerCatalog/config/compactionModelOverlay';
 
 import { COMPACTION_MODEL_FLAG_ID } from './flag';
 

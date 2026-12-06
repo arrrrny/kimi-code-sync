@@ -14,7 +14,7 @@ import type {
 
 import type { IConfigService } from '#/app/config/config';
 import type { IFlagService } from '#/app/flag/flag';
-import { FALLBACK_MODEL_SECTION } from '#/app/kosongConfig/configSection';
+import { FALLBACK_MODEL_SECTION } from '#/features/providerCatalog/config/configSection';
 import { createFallbackModelRecovery, type FallbackModelSwap } from '#/session/fallback/recovery';
 
 function makeRequest(name: string): LlmRequest {

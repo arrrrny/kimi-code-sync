@@ -1,8 +1,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { COMPACTION_MODEL_SECTION } from '#/app/kosongConfig/configSection';
-import { COMPACTION_DERIVED_MODEL_ID } from '#/app/kosongConfig/compactionModelOverlay';
+import { COMPACTION_MODEL_SECTION } from '#/features/providerCatalog/config/configSection';
+import { COMPACTION_DERIVED_MODEL_ID } from '#/features/providerCatalog/config/compactionModelOverlay';
 import {
   compactionDisplayModel,
   compactionModelBindingFor,

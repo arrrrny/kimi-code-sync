@@ -53,7 +53,6 @@ export {
   createKimiDeviceId,
   createKimiUserAgent,
   KIMI_CODE_CUSTOM_HEADERS_ENV,
-  KIMI_CODE_PLATFORM,
   parseKimiCodeCustomHeaders,
   readKimiDeviceId,
   replaceUserAgentProduct,
@@ -156,7 +155,6 @@ export {
   boosterWalletInfoSchema,
   fetchManagedUsage,
   formatDuration,
-  isManagedKimiCode,
   isManagedKimiCodeBaseUrl,
   kimiCodeBaseUrl,
   kimiCodeUsageUrl,
@@ -225,7 +223,6 @@ export {
   isOpenPlatformId,
   OPEN_PLATFORMS,
   OpenPlatformApiError,
-  removeOpenPlatformConfig,
 } from './open-platform';
 export type {
   ApplyOpenPlatformResult,

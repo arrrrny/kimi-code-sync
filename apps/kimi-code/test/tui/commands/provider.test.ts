@@ -3,7 +3,7 @@ import {
   type ModelAlias,
   type ProviderConfig,
   type RefreshProviderModelsResponse,
-} from '@moonshot-ai/kimi-code-sdk';
+} from '@moonshot-ai/kimi-code-sdk/lite';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { SlashCommandHost } from '#/tui/commands';

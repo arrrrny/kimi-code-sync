@@ -6,15 +6,15 @@ import type { IFlagService } from '#/app/flag/flag';
 import {
   VISUAL_MODEL_ENV,
   VISUAL_MODEL_SECTION,
-} from '#/app/kosongConfig/configSection';
+} from '#/features/providerCatalog/config/configSection';
 import {
   VISUAL_DERIVED_MODEL_ID,
   visualModelPatch,
-} from '#/app/kosongConfig/visualModelOverlay';
-import { type VisualModelConfig } from '#/app/kosongConfig/configSection';
+} from '#/features/providerCatalog/config/visualModelOverlay';
+import { type VisualModelConfig } from '#/features/providerCatalog/config/configSection';
 import type { IConfigService } from '#/app/config/config';
-import { fromLlmModelSpec, type ModelCapability } from '#/provider-catalog/capability';
-import type { IProviderCatalogService } from '#/provider-catalog/providerCatalogService';
+import { fromLlmModelSpec, type ModelCapability } from '#/features/providerCatalog/catalog/capability';
+import type { IProviderCatalogService } from '#/features/providerCatalog/catalog/providerCatalogService';
 
 import { VISUAL_MODEL_FLAG_ID } from './flag';
 

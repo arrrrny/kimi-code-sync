@@ -3,7 +3,7 @@ import type { IFlagService } from '#/app/flag/flag';
 import {
   FALLBACK_MODEL_SECTION,
   type FallbackModelConfig,
-} from '#/app/kosongConfig/configSection';
+} from '#/features/providerCatalog/config/configSection';
 
 import { FALLBACK_MODEL_FLAG_ID } from './flag';
 

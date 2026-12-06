@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { IConfigService } from '#/app/config/config';
 import { SUBSCRIPTION_SECTION } from '#/app/subscription/configSection';
-import { IWebSearchProviderService } from '#/app/auth/webSearch/webSearch';
+import { IWebSearchProviderService } from '#/features/web/app/webSearch/webSearch';
 import type { RunnableToolExecution } from '#/tool/toolContract';
-import type { WebSearchProvider } from '#/agent/tools/web-search/web-search';
-import { WebSearchTool } from '#/agent/tools/web-search/webSearchTool';
+import type { WebSearchProvider } from '#/features/web/tools/web-search/web-search';
+import { WebSearchTool } from '#/features/web/tools/web-search/webSearchTool';
 import type { IAgentLoopService } from '#/agent/loop/loop';
 
 function makeProvider(
