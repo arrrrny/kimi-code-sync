@@ -3093,6 +3093,47 @@ describe('FullCompaction', () => {
     await ctx.expectResumeMatches();
   });
 
+  it('drops the observed provider context window when the compaction threshold changes', async () => {
+    model().script(
+      httpError(400, { message: 'Context length exceeded', requestId: 'req-observed-window' }),
+      say('Recovered after observed overflow.'),
+      say('Answered against the declared window.'),
+    );
+    model().lane('compaction').script(say('Observed recovery summary.'));
+    const ctx = testAgent({ model: model() });
+    ctx.configure({
+      provider: CATALOGUED_PROVIDER,
+      modelCapabilities: {
+        ...CATALOGUED_MODEL_CAPABILITIES,
+        maxContextSize: 200_000,
+      },
+      tools: SNAPSHOT_VISIBLE_TOOLS,
+    });
+    ctx.appendExchange(1, 'old user one', 'old assistant one', 20);
+    ctx.newEvents();
+
+    await ctx.rpc.prompt({ input: [{ type: 'text', text: 'learn observed window' }] });
+    await ctx.untilTurnEnd();
+    expect(model().requests().length).toBe(3);
+
+    void ctx.rpc.setCompactionTriggerRatio({ ratio: 0.9 });
+
+    ctx.appendExchange(2, 'near observed user', 'near observed assistant', 120_000);
+    ctx.newEvents();
+    await ctx.rpc.prompt({ input: [{ type: 'text', text: 'use the declared window' }] });
+    const events = await ctx.untilTurnEnd();
+
+    expect(model().requests().length).toBe(4);
+    expect(eventIndex(events, 'compaction.started')).toBe(-1);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        event: 'turn.ended',
+        args: expect.objectContaining({ turnId: 1, reason: 'completed' }),
+      }),
+    );
+    await ctx.expectResumeMatches();
+  });
+
   it('triggers preemptive compaction against the declared input cap, not the total window', async () => {
     model().script(say('Answered after input-cap compaction.'));
     model().lane('compaction').script(say('Preemptive summary under the input cap.'));
