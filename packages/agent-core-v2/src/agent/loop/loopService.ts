@@ -695,7 +695,6 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     if (this.initialized) return;
     const lease = this.runGate.tryAcquire();
     try {
-      await this.wire.drainPersisted().catch(() => undefined);
       const snapshot = this.journal.snapshot();
       this.profileAdapter.restore(snapshot);
       const waitMs =
@@ -944,7 +943,6 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     const lease = this.runGate.acquire();
     try {
       await loop.reset(async () => {
-        await this.wire.drainPersisted().catch(() => undefined);
         const snapshot = this.journal.snapshot();
         this.profileAdapter.restore(snapshot);
         return {
@@ -982,7 +980,6 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
         await this.loop.close();
         await this.turns.drain();
         await this.journal.settled();
-        await this.wire.drainPersisted();
         await this.wire.flush();
       }
     })();
