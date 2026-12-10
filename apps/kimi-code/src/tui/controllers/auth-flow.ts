@@ -12,6 +12,7 @@ import {
   type ThinkingEffort,
   type WorkspaceTarget,
 } from '@moonshot-ai/kimi-code-sdk';
+import { formatBusinessWorkspaceName } from '@moonshot-ai/kimi-code-oauth';
 
 import {
   confirmThenPerformModelSwitch,
@@ -62,7 +63,7 @@ function switchedWorkspaceDisplayName(
   profile: ManagedAccountProfile | undefined,
 ): string {
   if (target.kind === 'business') {
-    return profile?.workspaceName ?? chosen.name;
+    return formatBusinessWorkspaceName(profile?.workspaceName ?? chosen.name);
   }
   const nickname = profile?.nickname || chosen.name;
   return nickname.length > 0 && nickname !== 'Personal'
