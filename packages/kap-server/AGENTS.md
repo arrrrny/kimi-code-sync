@@ -31,6 +31,14 @@ zread generate --stdio
 
 The Kimi Code server, backed by the DI × Scope agent engine (`@moonshot-ai/agent-core-v2` — four scopes, App/Workspace/Session/Agent). Exposes sessions over REST + WebSocket (`/api/v1` + `/api/v1/ws`); bootstrapped from `src/start.ts` and consumed by `apps/kimi-code`.
 
+## 核心会话兼容性与宿主管理接口
+
+- **核心会话和对话流程保持向后兼容。** 下列外部接口的默认参数语义和响应结构都必须兼容已有调用方。
+  - REST 接口包括 `/api/v1/meta`、`/api/v1/kap.md`、`/api/v1/sessions`（含 `:wait`、`:cancel`、`:fork`、`:undo`、`:archive`、`:restore` 及 `/profile`）、`/agents/{agent_id}/turns`、`/prompts`、`/steer`、`/interactions` 和 `/files`。
+  - WebSocket 核心对话帧和状态帧包括 `subscribe`、`turns`、`turn.*`、`item.*`、`interaction`、`agent` 和 `task.*`。
+  - 需要调用方主动启用的新行为，通过可选参数或新的 `:action` 后缀提供。如果 agent 或客户端需要在运行时探测新的对外能力，就在 `GET /api/v1/meta` 的 `data.capabilities` 里声明。
+- **第一方宿主管理接口可以随产品演进。** `/config`、`/providers`、`/models`、`/oauth/*`、`/mcp/*`、`/plugins/*`、`/capabilities/*`、`/hosts*`、`/remote-control*`、`/workspaces*`、`/skills`、`/skills:*`、`/fs:*` 供第一方桌面端和 Web 端使用。修改时同步更新本仓桌面端与 Web 端受影响的调用方（协议适配在 `packages/app-core/src/api/daemon`），并用 `pnpm qa:refresh schema` 刷新 `packages/kap-server/schema/` 下的契约文档，不要为外部调用方加兼容层。
+
 ## Comment conventions
 
 No comments — no file headers, no section banners, no statement-level narration, no JSDoc (not even on exported symbols); the code is the source of truth. Lint-suppression directives (`oxlint-disable` / `eslint-disable`) are the only exception, allowed where they suppress an active rule for a deliberate pattern; other tooling directives (`@ts-expect-error`, `@ts-ignore`, …) stay banned — fix the underlying type problem instead. Enforced by `scripts/check-no-comments.mjs` (part of `pnpm lint`).

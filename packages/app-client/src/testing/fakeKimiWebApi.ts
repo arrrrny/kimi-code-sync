@@ -10,6 +10,7 @@ function idleEventConnection(): KimiEventConnection {
   return {
     subscribeConversation: () => {},
     unsubscribeConversation: () => {},
+    setDebugContext: () => {},
     watchTaskOutput: () => {},
     unwatchTaskOutput: () => {},
     stopTask: () => notScripted('connectEvents().stopTask'),
@@ -124,6 +125,12 @@ function emptyDaemon(): KimiWebApi {
     openInApp: () => notScripted('openInApp'),
     connectEvents: () => idleEventConnection(),
     listWorkspaces: async () => [],
+    listImportableSessions: async () => ({ total: 0, groups: [] }),
+    importSessions: async (ids) => ({
+      results: ids.map((id) => ({ id, ok: true as const })),
+      succeeded: ids.length,
+      failed: 0,
+    }),
     addWorkspace: () => notScripted('addWorkspace'),
     updateWorkspace: () => notScripted('updateWorkspace'),
     setWorkspacePrimary: () => notScripted('setWorkspacePrimary'),

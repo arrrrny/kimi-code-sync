@@ -52,13 +52,13 @@ import {
   createTestAgent as createHarnessTestAgent,
   execEnvServices,
   permissionModeServices,
+  telemetryServices,
   useTestkitModel,
   useTestkitModels,
-  telemetryServices,
+  wireRecordPersistenceServices,
   type TestAgentContext,
   type TestAgentOptions,
   type TestAgentServiceOverride,
-  wireRecordPersistenceServices,
 } from '../../harness';
 import { recordingTelemetry, type TelemetryRecord } from '../../app/telemetry/stubs';
 import { stubFlag } from '../../app/flag/stubs';
@@ -69,16 +69,11 @@ import { executeLegacyTool, type LegacyExecutionResult } from '../../agent/toolE
 import { stubAgentSwarm } from './stubs';
 import { stubAgentContext } from '../../agent/agentContext/stubs';
 
-function createUnrestoredTestAgent(
+async function createTestAgent(
   ...inputs: readonly (TestAgentServiceOverride | TestAgentOptions)[]
-): TestAgentContext {
-  return createHarnessTestAgent(agentService(IAgentSwarmService, stubAgentSwarm()), ...inputs);
-}
-
-function createTestAgent(
-  ...inputs: readonly (TestAgentServiceOverride | TestAgentOptions)[]
-): TestAgentContext {
-  const context = createUnrestoredTestAgent(...inputs);
+): Promise<TestAgentContext> {
+  const context = createHarnessTestAgent(agentService(IAgentSwarmService, stubAgentSwarm()), ...inputs);
+  await context.open();
   return context;
 }
 
@@ -312,11 +307,11 @@ describe('AgentGoalService', () => {
   let events: GoalUpdated[];
   let telemetry: TelemetryRecord[];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     const persistence = new InMemoryWireRecordPersistence();
     telemetry = [];
     events = [];
-    ctx = createTestAgent(
+    ctx = await createTestAgent(
       { model: model() },
       wireRecordPersistenceServices(persistence),
       telemetryServices(recordingTelemetry(telemetry)),
@@ -828,7 +823,7 @@ describe('AgentGoalService', () => {
     it('normalizes active replayed goals to paused', async () => {
       await ctx.dispose();
       const persistence = new InMemoryWireRecordPersistence();
-      ctx = createUnrestoredTestAgent(
+      ctx = await createTestAgent(
         wireRecordPersistenceServices(persistence),
         telemetryServices(recordingTelemetry(telemetry)),
       );
@@ -892,7 +887,7 @@ describe('AgentGoalService goal-start review', () => {
   async function setup(mode: PermissionMode): Promise<void> {
     approvalCalls = [];
     executorEvents = stubToolExecutorEvents();
-    ctx = createTestAgent(
+    ctx = await createTestAgent(
       permissionModeServices(mode),
       agentService(IAgentToolApprovalService, approvalStub()),
       agentService(IAgentToolExecutorService, executorEvents.executor),
@@ -993,7 +988,7 @@ describe('AgentGoalService core workflow hooks', () => {
       compactionMaxAttempts: undefined,
     });
     clock = new ManualGoalDeadlineScheduler();
-    ctx = createTestAgent(
+    ctx = await createTestAgent(
       appService(IGoalDeadlineScheduler, clock),
       agentService(IAgentLoopService, loopService),
       permissionModeServices('auto'),
@@ -2009,8 +2004,8 @@ describe('AgentGoalService agent eligibility', () => {
   const model = useTestkitModel();
   let ctx: TestAgentContext;
 
-  beforeEach(() => {
-    ctx = createTestAgent(
+  beforeEach(async () => {
+    ctx = await createTestAgent(
       { model: model() },
       agentService(IAgentScopeContext, {
         _serviceBrand: undefined,
@@ -2094,7 +2089,7 @@ describe('goal pause classification on provider errors', () => {
   }
 
   async function goalAfterFailedTurn(step?: Step) {
-    const ctx = testAgent({ model: model(), autoConfigure: step !== undefined, ...singleAttemptAgentOptions() });
+    const ctx = await testAgent({ model: model(), autoConfigure: step !== undefined, ...singleAttemptAgentOptions() });
     try {
       if (step !== undefined) {
         ctx.configure();
@@ -2169,7 +2164,7 @@ describe('AgentGoalService hard wall-clock deadline', () => {
   it('saves elapsed time on close and resumes only the remaining budget', async () => {
     const clock = new ManualGoalDeadlineScheduler();
     const persistence = new InMemoryWireRecordPersistence();
-    const ctx = createTestAgent(
+    const ctx = await createTestAgent(
       { model: model() },
       appService(IGoalDeadlineScheduler, clock),
       wireRecordPersistenceServices(persistence),
@@ -2189,7 +2184,7 @@ describe('AgentGoalService hard wall-clock deadline', () => {
 
       now.mockReturnValue(100_000);
       const restoredClock = new ManualGoalDeadlineScheduler();
-      restored = createTestAgent({ model: newModel() }, appService(IGoalDeadlineScheduler, restoredClock));
+      restored = await createTestAgent({ model: newModel() }, appService(IGoalDeadlineScheduler, restoredClock));
       restored.configure();
       await restored.restore([...persistence.records]);
       const resumedGoals = restored.get(IAgentGoalService);
@@ -2223,7 +2218,7 @@ describe('AgentGoalService hard wall-clock deadline', () => {
   it('aborts an in-flight LLM request when the wall-clock budget expires', async () => {
     const clock = new ManualGoalDeadlineScheduler();
     model().script(held('goal-request', say('never completed')));
-    const ctx = createTestAgent({ model: model() }, appService(IGoalDeadlineScheduler, clock));
+    const ctx = await createTestAgent({ model: model() }, appService(IGoalDeadlineScheduler, clock));
     try {
       ctx.configure();
       await ctx.restorePersisted();
@@ -2276,7 +2271,7 @@ describe('AgentGoalService hard wall-clock deadline', () => {
         },
       }),
     };
-    const ctx = createTestAgent(
+    const ctx = await createTestAgent(
       { model: model() },
       appService(IGoalDeadlineScheduler, clock),
       permissionModeServices('yolo'),
@@ -2318,7 +2313,7 @@ describe('AgentGoalService hard wall-clock deadline', () => {
   it('keeps the goal-cancellation abort authoritative when it precedes the wall-clock deadline', async () => {
     const clock = new ManualGoalDeadlineScheduler();
     model().script(held('goal-request', say('never completed')));
-    const ctx = createTestAgent({ model: model() }, appService(IGoalDeadlineScheduler, clock));
+    const ctx = await createTestAgent({ model: model() }, appService(IGoalDeadlineScheduler, clock));
     try {
       ctx.configure();
       await ctx.restorePersisted();
@@ -2355,7 +2350,7 @@ describe('AgentGoalService mid-turn budget stop', () => {
   const model = useTestkitModel();
 
   it('grants one tool-free grace step when a token budget is reached mid-turn', async () => {
-    const ctx = createTestAgent({ model: model() });
+    const ctx = await createTestAgent({ model: model() });
     try {
       ctx.configure({ tools: ['GetGoal'] });
       await ctx.restorePersisted();
@@ -2407,7 +2402,7 @@ describe('AgentGoalService mid-turn budget stop', () => {
   });
 
   it('lets an automatic continuation report final status after crossing its token budget', async () => {
-    const ctx = createTestAgent({ model: model() });
+    const ctx = await createTestAgent({ model: model() });
     try {
       ctx.configure({ tools: ['GetGoal'] });
       await ctx.restorePersisted();
@@ -2453,7 +2448,7 @@ describe('AgentGoalService mid-turn budget stop', () => {
   });
 
   it('rejects tool calls made during the budget grace step without executing them', async () => {
-    const ctx = createTestAgent({ model: model() });
+    const ctx = await createTestAgent({ model: model() });
     try {
       ctx.configure({ tools: ['GetGoal', 'SetGoalBudget'] });
       await ctx.restorePersisted();
@@ -2494,7 +2489,7 @@ describe('AgentGoalService mid-turn budget stop', () => {
   });
 
   it('rejects goal tool calls when an exhausted turn budget is resumed during a prompt', async () => {
-    const ctx = createTestAgent({ model: model() });
+    const ctx = await createTestAgent({ model: model() });
     try {
       ctx.configure({ tools: ['UpdateGoal', 'SetGoalBudget'] });
       await ctx.restorePersisted();
@@ -2526,7 +2521,7 @@ describe('AgentGoalService mid-turn budget stop', () => {
 
   it("runs the prompt as a normal turn when the goal's turn budget was reached at launch", async () => {
     const telemetry: TelemetryRecord[] = [];
-    const ctx = createTestAgent({ model: model() }, telemetryServices(recordingTelemetry(telemetry)));
+    const ctx = await createTestAgent({ model: model() }, telemetryServices(recordingTelemetry(telemetry)));
     try {
       ctx.configure();
       await ctx.restorePersisted();
@@ -2573,7 +2568,7 @@ describe('AgentGoalService goal outcome tool result flow', () => {
   const model = useTestkitModel();
 
   it('lets an automatic continuation explain the blocker after UpdateGoal blocks the goal', async () => {
-    const ctx = createTestAgent({ model: model() });
+    const ctx = await createTestAgent({ model: model() });
     try {
       ctx.configure({ tools: ['UpdateGoal'] });
       await ctx.restorePersisted();
@@ -2616,7 +2611,7 @@ describe('AgentGoalService goal outcome tool result flow', () => {
   });
 
   it('does not force a goal outcome summary after maxStepsPerTurn is exhausted', async () => {
-    const ctx = createTestAgent({ model: model() }, {
+    const ctx = await createTestAgent({ model: model() }, {
       initialConfig: { providers: {}, loopControl: { maxStepsPerTurn: 1 } },
     });
     try {
@@ -2659,8 +2654,8 @@ describe('AgentGoalService fork boundaries', () => {
   let context: IAgentLoopService;
   let goals: IAgentGoalService;
 
-  beforeEach(() => {
-    ctx = createUnrestoredTestAgent(wireRecordPersistenceServices(new InMemoryWireRecordPersistence()));
+  beforeEach(async () => {
+    ctx = await createTestAgent(wireRecordPersistenceServices(new InMemoryWireRecordPersistence()));
     context = ctx.get(IAgentLoopService);
     goals = ctx.get(IAgentGoalService);
   });
@@ -2733,7 +2728,7 @@ describe('AgentGoalService fork boundaries', () => {
 
 describe('AgentGoalService WaitFor regression', () => {
   itWithModel('does not launch a goal continuation while WaitFor is pending', async ({ model }) => {
-    const ctx = createTestAgent(appService(IFlagService, stubFlag((id) => id === 'wait_for')), { model });
+    const ctx = await createTestAgent(appService(IFlagService, stubFlag((id) => id === 'wait_for')), { model });
     try {
       ctx.configure({ tools: ['WaitFor', 'UpdateGoal'] });
       installControlledTask(ctx);
@@ -2856,7 +2851,7 @@ describe('AgentGoalService WaitFor background scenarios', () => {
 
   it('dispatches a background bash task, waits for it, and completes the goal without a goal continuation', async () => {
     const sh = controllableSpawn();
-    const ctx = createTestAgent(
+    const ctx = await createTestAgent(
       { model: model() },
       appService(IFlagService, stubFlag((id) => id === 'wait_for')),
       execEnvServices({ processRunner: { spawn: sh.spawn } }),
@@ -2903,7 +2898,7 @@ describe('AgentGoalService WaitFor background scenarios', () => {
   });
 
   itWithModel('waits for a dispatched controlled background task and completes the goal without a goal continuation', async ({ model }) => {
-    const ctx = createTestAgent(appService(IFlagService, stubFlag((id) => id === 'wait_for')), { model });
+    const ctx = await createTestAgent(appService(IFlagService, stubFlag((id) => id === 'wait_for')), { model });
     try {
       ctx.configure();
       installControlledTask(ctx);
@@ -2944,7 +2939,7 @@ describe('AgentGoalService WaitFor background scenarios', () => {
 
   it('waits again after a WaitFor timeout and still completes the goal without continuations', async () => {
     const sh = controllableSpawn();
-    const ctx = createTestAgent(
+    const ctx = await createTestAgent(
       { model: model() },
       appService(IFlagService, stubFlag((id) => id === 'wait_for')),
       execEnvServices({ processRunner: { spawn: sh.spawn } }),
@@ -2996,7 +2991,7 @@ describe('AgentGoalService WaitFor background scenarios', () => {
 
   it('runs a ten-turn goal chain with WaitFor in a continuation turn', async () => {
     const sh = controllableSpawn();
-    const ctx = createTestAgent(
+    const ctx = await createTestAgent(
       { model: model() },
       appService(IFlagService, stubFlag((id) => id === 'wait_for')),
       execEnvServices({ processRunner: { spawn: sh.spawn } }),
@@ -3050,7 +3045,7 @@ describe('AgentGoalService WaitFor flag', () => {
   const model = useTestkitModel();
 
   it('does not offer WaitFor by default when the experimental flag is unset', async () => {
-    const ctx = createTestAgent({ model: model() });
+    const ctx = await createTestAgent({ model: model() });
     try {
       ctx.configure();
       await ctx.restorePersisted();

@@ -3,6 +3,7 @@ import type { IAgentLoopService, LoopErrorHandler, LoopErrorHandlerRegistrationO
 import type { LoopHooks } from '@moonshot-ai/core/loop/contract/hook';
 import type { FullLoopLlmRequester } from '@moonshot-ai/core/loop/request';
 import { createRequester } from '@moonshot-ai/core/llm/requester';
+import { createPolicyRegistry } from '@moonshot-ai/core/llm/policy/registry';
 import { ToolExecutor } from '#/tool/executor';
 import type { Message, UserMessage } from '@moonshot-ai/core/llm/message';
 import { contextFromHistoryEntry, historyEntryFromContext } from '#/agent/loop/history';
@@ -12,7 +13,7 @@ export function submitPromptTurn(
   loop: IAgentLoopService,
   input: UserMessage,
 ): { readonly turn: Turn } {
-  void loop.start();
+  void loop.ready();
   const { id } = loop.submit(input);
   const launched = loop.waitPrompt(id, 'launched');
   const completed = loop.waitPrompt(id, 'completed');
@@ -154,8 +155,8 @@ export function stubLoopWithHooks(options: StubLoopOptions = {}): StubLoop {
         if (index >= 0) batchStartingHooks.splice(index, 1);
       });
     },
-    start: async () => {},
-    started: false,
+    ready: async () => {},
+    beforeStart: () => toDisposable(() => {}),
     hasPersistedState: false,
     baselineTools: () => [],
     settledTools: () => undefined,
@@ -302,7 +303,7 @@ export function stubLoopWithHooks(options: StubLoopOptions = {}): StubLoop {
     detachTool: () => {},
     suppressTaskNotifications: () => {},
     abortTool: () => {},
-    loop: { tryAcquireHold: () => toDisposable(() => {}) } as unknown as StubLoop['loop'],
+    loop: { policy: createPolicyRegistry(), tryAcquireHold: () => toDisposable(() => {}) } as unknown as StubLoop['loop'],
     tryAcquireHold: () => ({ kind: 'quiescence', dispose: () => {} }),
     beginPromptAdmission: () => ({ dispose: () => {} }),
     quiesceAndClose: () => Promise.resolve(),

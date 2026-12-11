@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { produce } from 'immer';
 
 import { DisposableStore, toDisposable, type IDisposable } from '#/_base/di/lifecycle';
@@ -25,9 +25,11 @@ import {
   type PromptSubmitContext,
   type Turn,
 } from '#/agent/loop/loop';
-import { createToolSelectResolver } from '#/agent/loop/toolSelectPolicy';
+import { createToolSelectResolver } from '#/features/toolSelect/toolSelectPolicy';
+import { toActiveToolDescriptions } from '#/agent/toolActivation/toolActivationService';
+import { createPolicyRegistry } from '@moonshot-ai/core/llm/policy/registry';
 import { CoreLoopEvent } from '#/agent/loop/coreLoopEvent';
-import { StubEffectiveProfileReader, stubLoopRequester, stubToolExecutor, stubWire } from '../../agent/loop/stubs';
+import { StubEffectiveProfileReader, stubToolExecutor, stubWire } from '../../agent/loop/stubs';
 import { IAgentStateService } from '#/agent/state/agentState';
 import { IAgentToolPolicyService } from '#/agent/toolPolicy/toolPolicy';
 import { IAgentScopeContext, makeAgentScopeContext } from '#/agent/scopeContext/scopeContext';
@@ -66,7 +68,7 @@ import { registerLogServices } from '../../_base/log/stubs';
 import { IConfigService } from '#/app/config/config';
 import { stubConfigService } from '../../app/config/stubs';
 import { ISessionMcpHandle } from '#/session/mcp/sessionMcpHandle';
-import { McpConnectionManager } from '#/mcpCore/connection-manager';
+import { McpConnectionManager, type McpServerEntry } from '#/mcpCore/connection-manager';
 import { recordingTelemetry } from '../../app/telemetry/stubs';
 import { registerStateServices } from '../../state/stubs';
 import { registerToolResultTruncationServices } from '../../agent/toolResultTruncation/stubs';
@@ -227,8 +229,7 @@ class RecordingEventBus implements IEventBus {
 
 class FakeLoopService extends StubEffectiveProfileReader implements IAgentLoopService {
   readonly _serviceBrand = undefined;
-  readonly requester = stubLoopRequester();
-  readonly started = false;
+  readonly requester = {} as IAgentLoopService['requester'];
   readonly hasPersistedState = false;
 
   requesterForModel(): IAgentLoopService['requester'] {
@@ -239,7 +240,11 @@ class FakeLoopService extends StubEffectiveProfileReader implements IAgentLoopSe
     return undefined;
   }
 
-  async start(): Promise<void> {}
+  async ready(): Promise<void> {}
+
+  beforeStart(): IDisposable {
+    return toDisposable(() => {});
+  }
 
   baselineTools(): readonly Tool[] {
     return [];
@@ -358,7 +363,10 @@ class FakeLoopService extends StubEffectiveProfileReader implements IAgentLoopSe
 
   flushReminders(): void {}
 
+  readonly policy = createPolicyRegistry();
+
   readonly loop = {
+    policy: this.policy,
     tryAcquireHold: () => toDisposable(() => {}),
   } as unknown as IAgentLoopService['loop'];
 
@@ -467,7 +475,6 @@ function registerSharedServices(
   reg.defineInstance(IWireService, stubWire());
   reg.defineInstance(IEventDispatcher, {
     _serviceBrand: undefined,
-    hooks: { onDidRestore: new OrderedHookSlot() },
     dispatch: async (event: Event2) => {
       eventBus.publish(event);
       if (!(event instanceof ToolSelectInitialized) && !(event instanceof ToolSelectToolsChanged)) return;
@@ -494,7 +501,6 @@ function registerSharedServices(
     _serviceBrand: undefined,
     ready: Promise.resolve(),
     connectionManager: new McpConnectionManager(),
-    isBaselineServer: () => true,
   } satisfies ISessionMcpHandle);
   reg.define(IAgentToolRegistryService, AgentToolRegistryService);
   reg.define(IAgentToolSelectService, AgentToolSelectService);
@@ -519,9 +525,7 @@ function createHarness(): Harness {
   });
   mountAnnouncements(ix);
   const sut = ix.get(IAgentToolSelectService);
-  let baseline: readonly Tool[] | undefined;
-  contextMemory.baselineTools = () => baseline ??= sut.initialTools();
-  return {
+  const h: Harness = {
     ix,
     sut,
     registry: ix.get(IAgentToolRegistryService),
@@ -529,6 +533,14 @@ function createHarness(): Harness {
     loop,
     eventBus,
   };
+  let baseline: readonly Tool[] | undefined;
+  contextMemory.baselineTools = () => baseline ??= activeToolDescriptions(h);
+  return h;
+}
+
+function activeToolDescriptions(h: Harness): readonly Tool[] {
+  const restored = h.ix.get(IAgentStateService).get(toolSelectKey).initial;
+  return toActiveToolDescriptions(restored ?? h.registry.list(), h.ix.get(IAgentToolPolicyService));
 }
 
 function resolveWith(
@@ -745,7 +757,7 @@ describe('AgentToolSelectService S0 baseline (gate closed)', () => {
     const capabilities = makeCapabilities({ tool_use: true, dynamically_loaded_tools: false });
     const resolved = await resolveWith(current, {
       messages: current.contextMemory.history(),
-      tools: current.sut.initialTools(),
+      tools: activeToolDescriptions(current),
       capabilities,
     });
     expect(resolved.profile?.tools?.map((tool) => tool.name)).toEqual(['SchemaTool', 'Unchanged']);
@@ -757,13 +769,13 @@ describe('AgentToolSelectService S0 baseline (gate closed)', () => {
       .toEqual(old.parameters);
     expect(current.ix.get(IAgentStateService).get(toolSelectKey).current.find((tool) => tool.name === old.name)?.parameters)
       .toEqual(old.parameters);
-    const baseline = current.sut.initialTools();
+    const baseline = activeToolDescriptions(current);
     expect(baseline.find((tool) => tool.name === old.name)?.parameters).toEqual(old.parameters);
     expect(baseline.some((tool) => tool.name === 'LateTool')).toBe(false);
     activeToolNames = new Set(['Unchanged']);
     const filtered = await resolveWith(current, {
       messages: current.contextMemory.history(),
-      tools: current.sut.initialTools(),
+      tools: activeToolDescriptions(current),
       capabilities,
     });
     expect(filtered.profile?.tools?.map((tool) => tool.name)).toEqual(['Unchanged']);
@@ -803,7 +815,7 @@ describe('AgentToolSelectService S0 baseline (gate closed)', () => {
     registerMcp(h, new StubMcpTool(MCP_ALPHA));
     const entries = h.registry.list();
     expect(h.sut.shapeTools(entries)).toBe(entries);
-    const baseline = h.sut.initialTools();
+    const baseline = activeToolDescriptions(h);
     expect(baseline.find((tool) => tool.name === MCP_ALPHA)?.deferred).toBe(true);
     expect(baseline.find((tool) => tool.name === 'Echo')?.deferred).toBeUndefined();
   });
@@ -908,7 +920,7 @@ describe('AgentToolSelectService S0 baseline (gate closed)', () => {
     );
     expect(messages).toHaveLength(7);
 
-    const baseline = h.sut.initialTools();
+    const baseline = activeToolDescriptions(h);
     const inline = await resolveWith(h, {
       messages,
       tools: baseline,
@@ -979,7 +991,7 @@ describe('AgentToolSelectService view shaping (gate open)', () => {
     for (const current of [h, restored]) {
       const resolved = await resolveWith(current, {
         messages: current.contextMemory.history(),
-        tools: current.sut.initialTools(),
+        tools: activeToolDescriptions(current),
         capabilities,
       });
       const top = resolved.profile?.tools ?? [];
@@ -1055,7 +1067,7 @@ describe('AgentToolSelectService view shaping (gate open)', () => {
     const encodeHistory = async (harness: Harness) => {
       const resolved = await resolveWith(harness, {
         messages: harness.contextMemory.history(),
-        tools: harness.sut.initialTools(),
+        tools: activeToolDescriptions(harness),
         capabilities,
       });
       return kimiOpenAIProtocol.encode({
@@ -1350,7 +1362,7 @@ describe('AgentToolSelectService view shaping (gate open)', () => {
     disposables.add(h.registry.register(selectTools, { source: 'builtin' }));
     h.contextMemory.messages.push(schemaMessage(MCP_ALPHA));
     const messages = h.contextMemory.history();
-    const baseline = h.sut.initialTools();
+    const baseline = activeToolDescriptions(h);
 
     const resolved = await resolveWith(h, {
       messages,
@@ -1564,7 +1576,7 @@ describe('AgentToolSelectService update classification', () => {
   ] as const)('ignores disclosure-only changes (%s -> %s) without reminders or replacements', async (from, to) => {
     const h = createHarness();
     registerMcp(h, new StubMcpTool(MCP_ALPHA), from);
-    const baseline = [...h.sut.initialTools()];
+    const baseline = [...activeToolDescriptions(h)];
     await h.sut.prepareForRequest();
 
     registerMcp(h, new StubMcpTool(MCP_ALPHA), to);
@@ -1599,7 +1611,7 @@ describe('AgentToolSelectService update classification', () => {
     await restored.sut.prepareForRequest();
     await resolveWith(restored, {
       messages: [],
-      tools: restored.sut.initialTools(),
+      tools: activeToolDescriptions(restored),
       capabilities,
     });
 
@@ -1640,7 +1652,7 @@ describe('AgentToolSelectService update classification', () => {
     const h = createExecutorHarness();
     registerMcp(h, new StubMcpTool(MCP_ALPHA), 'deferred');
     expect(await announce(h)).toContain(`<tools_added>\n${MCP_ALPHA}\n</tools_added>`);
-    const baseline = [...h.sut.initialTools()];
+    const baseline = [...activeToolDescriptions(h)];
 
     const updated = new StubMcpTool(MCP_ALPHA);
     updated.description = 'Static model updated description';
@@ -1667,7 +1679,7 @@ describe('AgentToolSelectService update classification', () => {
     const h = createExecutorHarness();
     registerMcp(h, new StubMcpTool(MCP_ALPHA), 'inline');
     await h.sut.prepareForRequest();
-    const baseline = [...h.sut.initialTools()];
+    const baseline = [...activeToolDescriptions(h)];
 
     const updated = new StubMcpTool(MCP_ALPHA);
     updated.description = 'Inline tool refreshed description';
@@ -2444,6 +2456,60 @@ describe('AgentToolSelectService missing tool wording', () => {
     const h = createExecutorHarness();
     const results = await execute(h, toolCall('call-1', MCP_GONE));
     expect(results[0]!.result.output).toBe(`Tool "${MCP_GONE}" not found`);
+  });
+
+  it.each(['loaded', 'inline'] as const)(
+    'reports a removed MCP server as permanently removed instead of reconnecting (%s)',
+    async (kind) => {
+      const h = createExecutorHarness();
+      if (kind === 'loaded') h.contextMemory.messages.push(schemaMessage(MCP_GONE));
+      vi.spyOn(h.ix.get(ISessionMcpHandle).connectionManager, 'list').mockReturnValue([
+        { name: 'srv', status: 'removed' } as McpServerEntry,
+      ]);
+
+      const results = await execute(h, toolCall('call-1', MCP_GONE));
+
+      expect(results[0]!.result.isError).toBe(true);
+      expect(results[0]!.result.output).toBe(
+        `MCP server for tool "${MCP_GONE}" has been removed ` +
+          '(plugin uninstalled or config deleted). Do not call this tool again.',
+      );
+    },
+  );
+
+  it('preserves the result of an in-flight MCP call that finishes after its server is removed', async () => {
+    const h = createExecutorHarness();
+    let markStarted!: () => void;
+    let release!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const tool: ExecutableTool<Record<string, unknown>> = {
+      name: MCP_GONE,
+      description: 'gated mcp tool',
+      parameters: { type: 'object', additionalProperties: true },
+      resolveExecution: () => ({
+        approvalRule: MCP_GONE,
+        execute: async () => {
+          markStarted();
+          await gate;
+          return { output: 'completed output' };
+        },
+      }),
+    };
+    const registration = h.registry.register(tool, { source: 'mcp', disclosure: 'inline' });
+    disposables.add(registration);
+    vi.spyOn(h.ix.get(ISessionMcpHandle).connectionManager, 'list').mockReturnValue([
+      { name: 'srv', status: 'removed' } as McpServerEntry,
+    ]);
+
+    const pending = execute(h, toolCall('call-inflight', MCP_GONE));
+    await started;
+    registration.dispose();
+    release();
+
+    const results = await pending;
+    expect(results[0]!.result.isError).toBeUndefined();
+    expect(results[0]!.result.output).toBe('completed output');
   });
 
   it('reports a loaded user tool that is no longer registered', async () => {

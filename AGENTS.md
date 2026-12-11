@@ -204,6 +204,24 @@ zread generate --stdio
 - `packages/klient`: the client SDK — a contract-driven facade over agent-core-v2 (`global.*` / `session(id).*` / `agent(id).*`, zod-validated); transport via subpath entry (`@moonshot-ai/klient/ipc|memory`, both return the same `Klient`); also hosts the e2e suites. See `packages/klient/AGENTS.md`.
 - `packages/tree-sitter-bash`: a pure-TypeScript bash parser (no runtime deps, no wasm); `parse(source, { timeoutMs, maxNodes })` runs under a deterministic budget and returns a discriminated `ParseResult` — callers must treat aborted/hasError trees as "cannot analyze" and degrade. Parser only, no safety judgments; see the package README's "Known differences" section.
 - `packages/minidb`: the embedded JSON document store (`MiniDb`) behind kap-server's search index — snapshot + WAL persistence with an exclusive write lock, a larger-than-RAM full-text layer, and persistent index generations. See `packages/minidb/AGENTS.md`.
+- `apps/desktop`: the Electron desktop app, sharing `apps/desktop/src/renderer` with the browser web UI; the web bundle is synced at CLI build time, see `apps/kimi-code/AGENTS.md`.
+- `apps/vscode`: the VS Code extension.
+- `docs`: the user documentation site (VitePress), with Chinese and English pages under `docs/zh/` and `docs/en/`.
+- `packages/app-core`: the KAP client and session logic shared by the desktop and web frontends.
+- `packages/app-client`: renderer state, panels and Vue composables.
+- `packages/app-components`: product UI components such as chat and settings.
+- `packages/app-composer`: the message composer and its input/send logic.
+- `packages/app-i18n`: renderer localization resources.
+- `packages/app-markdown`: Markdown rendering.
+- `packages/app-ui`: base UI components and styles.
+- `packages/vite-preset`: shared Vite build configuration.
+- `packages/acp-server`: the Agent Client Protocol (ACP) host, built directly on agent-core-v2.
+- `packages/product`: Kimi Code product logic shared by clients and hosts.
+- `packages/migration-legacy`: migrates kimi-cli data (`~/.kimi/`) to kimi-code (`~/.kimi-code/`).
+- `packages/pi-tui`: the terminal UI library, a fork of `packages/tui` from upstream `earendil-works/pi`.
+- `packages/testkit`: fake models and KAP fixtures.
+- `tests/scenarios`: real KAP scenario tests; `tests/scenarios/perf` is a perf suite that runs only nightly and manually.
+- `tests/e2e`: the new E2E, running the same scenario across the TUI, Web, Desktop and ACP surfaces with only testkit's fake models and fixtures.
 
 ## Environment Requirements
 

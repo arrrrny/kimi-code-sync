@@ -29,34 +29,26 @@ scenario(
     await product.steer(profile);
     await product.waitIdle();
     const replying = model.requests('main');
-    expect(replying.map((request) => request.state)).toEqual(['aborted', 'finished']);
-    expect(replying[1]?.userTextsSinceReply.at(-1)).toBe(profile);
+    expect(replying.map((request) => request.state), '输出时插话，旧请求被产品取消且重发完成').toEqual(['aborted', 'finished']);
+    expect(replying[1]?.userTextsSinceReply.at(-1), '输出时的插话进入重发请求的最新提示').toBe(profile);
     await product.expectReply('Drafting them with the release profile.');
 
     await product.send(build);
     await product.approve();
     await product.expectTool({ name: 'Bash', target: command, status: 'running', output: 'ready' });
     await product.steer(target);
-    expect(model.requests('main')).toHaveLength(3);
+    expect(model.requests('main'), '命令运行中插话，尚未结束时不另发请求').toHaveLength(3);
     await workspace.write('gate.txt', '');
     const answered = await model.hold('answering-target').reached();
-    expect(answered.userTextsSinceReply.at(-1)).toBe(target);
-    expect(answered.texts('tool').join('\n')).toMatch(/(^|\n)built(\n|$)/);
-    const answeredRoles = answered.view.messages.map((message) => message.role);
-    expect(answeredRoles.lastIndexOf('tool')).toBeLessThan(answeredRoles.lastIndexOf('user'));
+    expect(answered.userTextsSinceReply.at(-1), '命令运行时的插话最终成为模型的最新提示').toBe(target);
+    expect(answered.texts('tool').join('\n'), '命令运行时插话，模型仍收到命令的 built 输出').toMatch(/(^|\n)built(\n|$)/);
+    const roles = answered.view.messages.map((message) => message.role);
+    expect(roles.lastIndexOf('tool'), '命令结果先于插话交给模型').toBeLessThan(roles.lastIndexOf('user'));
     model.hold('answering-target').release();
     await product.waitIdle();
     const running = model.requests('main').slice(2);
-    const states = running.map((request) => request.state);
-    expect(states.filter((state) => state === 'finished')).toHaveLength(2);
-    expect(states.every((state) => state === 'finished' || state === 'failed')).toBe(true);
-    const completed = running.filter((request) => request.state === 'finished');
-    const final = completed[1]!;
-    expect(final.texts('tool').join('\n')).toMatch(/(^|\n)built(\n|$)/);
-    expect(final.userTextsSinceReply).toEqual([target]);
-    const finalRoles = final.view.messages.map((message) => message.role) ?? [];
-    expect(finalRoles.lastIndexOf('tool')).toBeLessThan(finalRoles.lastIndexOf('user'));
-    await product.expectReply('Built the release target.');
+    expect(running.map((request) => request.state), '命令运行时插话，相关模型请求均正常完成').toEqual(running.map(() => 'finished'));
+    await product.expectReply(built);
 
     for (const text of [draft, profile, build, target]) await product.expectTranscript(text);
   },
