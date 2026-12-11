@@ -3101,6 +3101,31 @@ describe('FullCompaction', () => {
     await ctx.expectResumeMatches();
   });
 
+  it('does not auto compact from pending prompt tokens alone', async () => {
+    const ctx = await openTestAgent({ model: model() });
+    ctx.configure({
+      provider: CATALOGUED_PROVIDER,
+      modelCapabilities: {
+        ...CATALOGUED_MODEL_CAPABILITIES,
+        maxContextSize: 1_000_000,
+      },
+    });
+    ctx.appendExchange(1, 'old user one', 'old assistant one', 840_000);
+    const pendingPrompt = `ratio-pending-verbatim:${'x'.repeat(60_000)}`;
+
+    model().script(say('I can answer the ratio pending prompt.'));
+    await ctx.rpc.prompt({ input: [{ type: 'text', text: pendingPrompt }] });
+    await ctx.untilTurnEnd();
+
+    expect(model().requests('compaction')).toHaveLength(0);
+    expect(model().requests('main')).toHaveLength(1);
+    expect(
+      sentTexts(model().requests('main')[0]).some((text) => text.includes('ratio-pending-verbatim')),
+    ).toBe(true);
+
+    await ctx.expectResumeMatches();
+  });
+
   it('compacts and retries when provider context overflow follows an earlier LLM retry', async () => {
     model().script(
       httpError(429, { message: 'first attempt rate limited', requestId: 'req-first-429', retryAfterMs: 1 }),
