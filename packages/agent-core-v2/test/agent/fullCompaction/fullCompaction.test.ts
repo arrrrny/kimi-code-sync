@@ -3378,7 +3378,7 @@ describe('FullCompaction', () => {
       say('Answered against the declared window.'),
     );
     model().lane('compaction').script(say('Observed recovery summary.'));
-    const ctx = testAgent({ model: model() });
+    const ctx = await openTestAgent({ model: model() });
     ctx.configure({
       provider: CATALOGUED_PROVIDER,
       modelCapabilities: {

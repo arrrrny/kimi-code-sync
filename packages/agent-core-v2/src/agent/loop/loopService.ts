@@ -741,7 +741,6 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
       const initialTools = this.seed.current?.initialTools;
       const tools = initialTools ?? loop.state.profile.tools ?? this.activeToolDescriptions();
       if (this.disposing) return;
-      loop.policy.addRecovery(credentialRecovery);
       loop.policy.addRecovery(keyRotationRecovery);
       loop.policy.addRecovery(createFallbackModelRecovery({
         config: this.config,
@@ -755,18 +754,6 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
         profile: this.profile,
         resolveSwap: (current, alias) => this.rebuildModelRequest(current, alias, undefined),
       }));
-      loop.policy.addRecovery(createStructureRecovery(this.projector));
-      loop.policy.addResolver(createToolSelectResolver(this.toolSelect));
-      registerAgentMediaTools(loop.policy);
-      loop.policy.addResolver(createStructureResolver(this.projector));
-      registerAgentMediaPolicy(loop.policy, this.mediaResolver);
-      loop.policy.addResolver(createRequestMetadataResolver(
-        this.requestMetadata,
-        (request) => this.wantsRequestMetadata(request),
-      ));
-      loop.policy.addResolver(
-        createManagedInstructionsResolver(() => this.managedPolicy?.instructions ?? ''),
-      );
       this.released = true;
       this.syncRequester();
       loop.seedProfile({

@@ -1132,7 +1132,7 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
         ...usageTelemetry(attempt.usage),
       };
       this.telemetry.track2('compaction_finished', properties);
-      return resultWithHandoff;
+      return result;
     } catch (error) {
       if (
         isAbortError(error) ||
@@ -1263,6 +1263,11 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
     return renderContextRecoveryPointer({ journalPath, windows });
   }
 
+  private tokenCountWithPending(): number {
+    const counted = this.tokenCounting.get(agentContextOfScope(this.agent)).size;
+    const usageAnchored = this.usageAnchoredRequestTokens(this.loopService.rawHistory());
+    return usageAnchored === undefined ? counted : Math.max(counted, usageAnchored);
+  }
 }
 
 function latestAssistantUsageTotal(messages: readonly Message[]): number | undefined {
