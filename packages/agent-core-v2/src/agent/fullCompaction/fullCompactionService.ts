@@ -612,8 +612,8 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
 
   private checkAutoCompaction(throwOnLimit = true): boolean {
     if (this._compacting) return true;
-    const usedTokens = latestAssistantUsageTotal(this.loopService.rawHistory());
-    if (usedTokens === undefined || usedTokens <= 0) return false;
+    const usedTokens = this.tokenCountWithPending();
+    if (usedTokens <= 0) return false;
     if (this.lastCompactedTokenCount !== null && usedTokens <= this.lastCompactedTokenCount) {
       return false;
     }
@@ -1268,11 +1268,6 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
     const usageAnchored = this.usageAnchoredRequestTokens(this.loopService.rawHistory());
     return usageAnchored === undefined ? counted : Math.max(counted, usageAnchored);
   }
-}
-
-function latestAssistantUsageTotal(messages: readonly Message[]): number | undefined {
-  const index = findLatestAssistantUsageIndex(messages);
-  return index >= 0 ? assistantUsageTotal(messages[index]!) : undefined;
 }
 
 function findLatestAssistantUsageIndex(messages: readonly Message[]): number {

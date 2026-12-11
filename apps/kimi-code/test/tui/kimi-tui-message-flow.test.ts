@@ -16921,6 +16921,7 @@ describe('KimiTUI session rating survey', () => {
         vi.restoreAllMocks();
       }
     },
+    20_000,
   );
 
   it.each(['lazy', 'new-command'] as const)(

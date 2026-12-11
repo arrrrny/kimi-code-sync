@@ -3101,7 +3101,7 @@ describe('FullCompaction', () => {
     await ctx.expectResumeMatches();
   });
 
-  it('does not trigger auto compaction from pending tokens below the latest assistant usage threshold', async () => {
+  it('triggers auto compaction when pending tokens cross the ratio threshold', async () => {
     const ctx = await openTestAgent({ model: model() });
     ctx.configure({
       provider: CATALOGUED_PROVIDER,
@@ -3113,14 +3113,26 @@ describe('FullCompaction', () => {
     ctx.appendExchange(1, 'old user one', 'old assistant one', 840_000);
     const pendingPrompt = `ratio-pending-verbatim:${'x'.repeat(60_000)}`;
 
+    model().lane('compaction').script(say('Ratio compacted summary.'));
     model().script(say('I can answer the ratio pending prompt.'));
     await ctx.rpc.prompt({ input: [{ type: 'text', text: pendingPrompt }] });
     await ctx.untilTurnEnd();
 
-    expect(model().requests('compaction')).toHaveLength(0);
-    expect(model().requests()).toHaveLength(1);
+    expect(model().requests()).toHaveLength(2);
+    const [compactionCall, answerCall] = model().requests();
+    const compactionTexts = sentTexts(compactionCall);
+    expect(compactionTexts.some((text) => text.includes('ratio-pending-verbatim'))).toBe(true);
+    expect(compactionCall?.view.messages.map((message) => message.role)).toEqual([
+      'user',
+      'assistant',
+      'user',
+      'user',
+    ]);
     expect(
-      sentTexts(model().request(0)).some((text) => text.includes('ratio-pending-verbatim')),
+      sentTexts(answerCall).some((text) => text.includes('Ratio compacted summary.')),
+    ).toBe(true);
+    expect(
+      sentTexts(answerCall).some((text) => text.includes('ratio-pending-verbatim')),
     ).toBe(true);
 
     await ctx.expectResumeMatches();
