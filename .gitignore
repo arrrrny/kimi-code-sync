@@ -64,3 +64,4 @@ mac_keys
 *.log
 test-results/
 playwright-report/
+tests/e2e/run-records/

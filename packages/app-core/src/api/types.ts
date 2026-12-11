@@ -224,12 +224,25 @@ export interface AppGitBranch {
   remoteSource?: AppGitBranchRemoteSource;
 }
 
+export type WorktreeUnavailableReason =
+  | 'loading'
+  | 'remote_host'
+  | 'not_git_repo'
+  | 'repo_subdirectory'
+  | 'invalid_git_metadata'
+  | 'empty_repo'
+  | 'git_unavailable'
+  | 'git_check_failed'
+  | 'repo_check_failed'
+  | 'request_failed';
+
 export interface WorkspaceGitBranches {
   isRepo: boolean;
   headBranch?: string;
   dirty: boolean;
   remotes: string[];
   branches: AppGitBranch[];
+  worktreeUnavailableReason?: WorktreeUnavailableReason;
 }
 
 export interface WorktreeList {
@@ -438,6 +451,39 @@ export interface BatchSessionResponse {
   results: BatchSessionResult[];
   succeeded: number;
   failed: number;
+}
+
+export interface AppImportableSession {
+  id: string;
+  title?: string;
+  clientKind?: AppClientKind;
+  workspaceId: string;
+  cwd?: string;
+  updatedAt: string;
+  archived: boolean;
+}
+
+export interface AppImportableSessionGroup {
+  key: string;
+  cwd?: string;
+  workspaceId: string;
+  total: number;
+  items: AppImportableSession[];
+}
+
+export interface AppImportableSessionsPage {
+  total: number;
+  groups: AppImportableSessionGroup[];
+  nextCursor?: string;
+}
+
+export interface ListImportableSessionsOptions {
+  target: AppVisibilityClientKind;
+  clientKinds?: AppClientKind[];
+  q?: string;
+  sessionId?: string;
+  limit?: number;
+  cursor?: string;
 }
 
 export interface AppWorkspace {
@@ -832,6 +878,7 @@ export type AppEvent =
 export interface AgentTurnsQuery {
   beforeOrdinal?: number;
   pageSize?: number;
+  debugContext?: boolean;
 }
 
 export interface KimiEventHandlers {
@@ -863,6 +910,7 @@ export interface TaskCommandResult {
 export interface KimiEventConnection {
   subscribeConversation(sessionId: string, agentId: string): void;
   unsubscribeConversation(sessionId: string, agentIds?: string[]): void;
+  setDebugContext(enabled: boolean): void;
   watchTaskOutput(sessionId: string, agentId: string, taskId: string): void;
   unwatchTaskOutput(sessionId: string, agentId: string, taskId: string): void;
   stopTask(sessionId: string, agentId: string, taskId: string): Promise<TaskCommandResult>;
@@ -1396,6 +1444,8 @@ export interface KimiWebApi {
   sessionWorktreeAction(sessionId: string, action: SessionWorktreeAction, input?: SessionWorktreeRetryInput): Promise<AppSession>;
   archiveSessions(ids: string[]): Promise<BatchSessionResponse>;
   restoreSessions(ids: string[]): Promise<BatchSessionResponse>;
+  listImportableSessions(options: ListImportableSessionsOptions): Promise<AppImportableSessionsPage>;
+  importSessions(ids: string[], target: AppVisibilityClientKind): Promise<BatchSessionResponse>;
   getAgentTurns(
     sessionId: string,
     agentId: string,

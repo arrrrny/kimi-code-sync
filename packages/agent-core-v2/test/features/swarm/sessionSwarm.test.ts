@@ -2469,7 +2469,6 @@ function lifecycleStub(
     remove: async (context: AgentContext) => {
       handles.delete(context.agentId);
     },
-    broadcastPermissionMode: () => {},
     adopt: (handle: IAgentScopeHandle) => stubAgentContext(handle.id, 1),
   };
   return lifecycle as IAgentLifecycleService;
@@ -2530,6 +2529,7 @@ function agentHandle(
   const permissionMode = {
     _serviceBrand: undefined,
     mode: 'auto',
+    applyStartupDefault: () => {},
     setMode: () => {},
     setModeAndBroadcast: () => {},
     onDidChangeMode: Event.None,

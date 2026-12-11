@@ -1,9 +1,9 @@
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 
 import { createTestHome, deferred, fakeMcpServer, readMcpCalls, readMcpStarts } from '@moonshot-ai/testkit/fixtures';
-import { call, createFakeModel, held, reply, say, withUsage } from '@moonshot-ai/testkit/model';
+import { agent as subagent, call, createFakeModel, held, reply, say, thinkSigned, withUsage } from '@moonshot-ai/testkit/model';
 import { verifyModelOnce } from '@moonshot-ai/testkit/vitest';
 import { expect, test as base, vi } from 'vitest';
 
@@ -16,12 +16,15 @@ import { IHostEnvironment } from '#/os/interface/hostEnvironment';
 import type { IHostProcess } from '#/os/interface/hostProcess';
 
 import {
+  MOCK_PROVIDER,
   appService,
   configServices,
   createCommandRunner,
   createTestAgent,
   execEnvServices,
+  hostEnvironmentServices,
   mcpServices,
+  openTestAgent,
   permissionModeServices,
   takeRequestsWithoutModel,
   testkitAgentFixtures,
@@ -108,6 +111,83 @@ test('drives the engine from the shared testkit script and reads the request the
   ]);
 });
 
+test('sends the writing rules in the communication section for built-in full and read-only profiles', async ({ agent, model }) => {
+  await agent.rpc.setModel({ model: MOCK_PROVIDER.model });
+  model.script(
+    subagent({ prompt: 'Inspect the workspace.', description: 'scout', subagent_type: 'explore' }),
+    say('Done.'),
+  );
+  model.lane('subagent').script(say('Nothing unusual.'));
+
+  await agent.rpc.prompt({ input: [{ type: 'text', text: 'Inspect the workspace.' }] });
+  expect(await agent.untilTurnEnd()).toContainEqual(completed);
+
+  const mainSystem = model.requests('main')[0]!.view.system;
+  const exploreSystem = model.requests('subagent')[0]!.view.system;
+  expect(mainSystem).toContain('# Coding');
+  expect(exploreSystem).not.toContain('# Coding');
+
+  for (const prompt of [mainSystem, exploreSystem]) {
+    const start = prompt.indexOf('# Communicating with the user');
+    const end = prompt.indexOf('# Tool use', start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const section = prompt.slice(start, end);
+    expect(section).toContain(
+      'Follow these rules in all user-facing responses, progress notes and final answers alike:\n1. State what you did',
+    );
+    expect(section).toContain('NEVER use defensive contrastive framing');
+    expect(section).toContain(
+      'state it once, plainly and specifically.\n\nWhen you have evidence the user is wrong',
+    );
+  }
+});
+
+test('sends a workspace directory listing with VCS metadata and node_modules collapsed and .DS_Store omitted in the model request', async ({ model }) => {
+  const home = await createTestHome('system-prompt-listing');
+  const agent = createTestAgent({ model, cwd: home.workspace }, hostEnvironmentServices(home.home));
+  try {
+    await mkdir(join(home.workspace, '.git', 'objects'), { recursive: true });
+    await mkdir(join(home.workspace, 'node_modules', 'typescript'), { recursive: true });
+    await mkdir(join(home.workspace, '.github', 'workflows'), { recursive: true });
+    await mkdir(join(home.workspace, 'src'), { recursive: true });
+    await writeFile(join(home.workspace, 'src', 'index.ts'), 'export {};\n', 'utf8');
+    await writeFile(join(home.workspace, 'src', '.DS_Store'), '', 'utf8');
+    await writeFile(join(home.workspace, 'package.json'), '{"name":"example-app"}\n', 'utf8');
+    await writeFile(join(home.workspace, '.DS_Store'), '', 'utf8');
+
+    await agent.rpc.setModel({ model: MOCK_PROVIDER.model });
+    model.script(say('I see the workspace.'));
+    await agent.rpc.prompt({ input: [{ type: 'text', text: 'Look around the workspace.' }] });
+    expect(await agent.untilTurnEnd()).toContainEqual(completed);
+
+    const requests = model.requests('main');
+    expect(requests).toHaveLength(1);
+    const system = requests[0]!.view.system;
+    expect(system).toContain('The directory listing of current working directory is:');
+    const listingMatch = /The directory listing of current working directory is:\n\n```\n([\s\S]*?)\n```/.exec(system);
+    expect(listingMatch?.[1]).toBe(
+      [
+        '├── .git/',
+        '├── .github/',
+        '├── node_modules/',
+        '├── src/',
+        '│   └── index.ts',
+        '└── package.json',
+      ].join('\n'),
+    );
+    expect(listingMatch?.[1]).not.toContain('objects/');
+    expect(listingMatch?.[1]).not.toContain('typescript/');
+    expect(listingMatch?.[1]).not.toContain('.DS_Store');
+  } finally {
+    try {
+      await agent.dispose();
+    } finally {
+      await home.remove();
+    }
+  }
+});
+
 test('holds the provider stream at a named point until the test releases it', async ({ agent, model }) => {
   model.script(held('after-first-chunk', say(['Hel', 'lo']), 1), say('Still here.'));
   await agent.rpc.prompt({ input: [{ type: 'text', text: 'Hi' }] });
@@ -143,6 +223,47 @@ test('keeps room for a complete compaction summary when measured usage is below 
   expect(model.requests('main').at(-1)!.texts('user')).toEqual(
     expect.arrayContaining([expect.stringContaining('Summary retaining the important context.')]),
   );
+});
+
+test('does not trigger auto compaction from full-history re-estimation after a turn is interrupted', async ({ agent, model }) => {
+  agent.configure({ modelCapabilities: { maxContextSize: 200_000, tool_use: true } });
+  model.script(withUsage({ input: 100_000, output: 1_000 }, say('{"a":1} '.repeat(80_000))));
+  await agent.rpc.prompt({ input: [{ type: 'text', text: 'Remember this large context.' }] });
+  expect(await agent.untilTurnEnd()).toContainEqual(completed);
+
+  model.script(held('interrupt-turn', withUsage(null, say(['Working on it'])), 1));
+  const firstPart = new Promise<void>((resolve) => {
+    const onEvent = (entry: { type: string; event: string; args: unknown }): void => {
+      if (entry.type !== '[rpc]' || entry.event !== 'core.loop.event') return;
+      const loopEvent = (entry.args as { event?: { type?: string; part?: { type?: string; text?: string } } }).event;
+      if (loopEvent?.type !== 'llm.delta.part' || loopEvent.part?.type !== 'text') return;
+      if (!loopEvent.part.text?.includes('Working on it')) return;
+      agent.emitter.off('event', onEvent);
+      resolve();
+    };
+    agent.emitter.on('event', onEvent);
+  });
+  await agent.rpc.prompt({ input: [{ type: 'text', text: 'Start the next step.' }] });
+  await model.hold('interrupt-turn').reached();
+  await firstPart;
+  const interruptedTurn = agent.untilTurnEnd();
+  await agent.rpc.cancel({});
+  model.hold('interrupt-turn').release();
+  await interruptedTurn;
+
+  const salvaged = agent.contextData().history.filter((message) => message.role === 'assistant').at(-1);
+  expect(salvaged?.content).toEqual([{ type: 'text', text: 'Working on it' }]);
+  expect(salvaged?.usage?.source).toBe('estimated');
+  const salvagedTotal = (salvaged?.usage?.inputOther ?? 0) + (salvaged?.usage?.output ?? 0);
+  expect(salvagedTotal).toBeGreaterThanOrEqual(101_000);
+  expect(salvagedTotal).toBeLessThan(110_000);
+
+  model.script(withUsage({ input: 101_500, output: 20 }, say('Continued without compaction.')));
+  await agent.rpc.prompt({ input: [{ type: 'text', text: 'Continue.' }] });
+  expect(await agent.untilTurnEnd()).toContainEqual(completed);
+
+  expect(model.requests('compaction')).toHaveLength(0);
+  expect(model.requests('main')).toHaveLength(3);
 });
 
 async function withStoppedTurnAfterBackgroundCompletion(
@@ -293,39 +414,137 @@ test('sends an object parameter schema for empty-schema user tools on the kimi p
   expect(sent?.parameters).toEqual({ type: 'object', properties: {} });
 });
 
-const openaiTest = base.extend<TestkitAgentFixtures>(
-  testkitAgentFixtures(
-    configServices(() => ({
-      providers: {
-        openai: { type: 'openai', apiKey: 'test-key', baseUrl: 'https://api.example.test/v1' },
-      },
-      models: {
-        'mock-model': { provider: 'openai', model: 'mock-model', maxContextSize: 1_000_000 },
-      },
-      defaultProvider: 'openai',
-      defaultModel: 'mock-model',
-    })),
-  ),
-);
-
-openaiTest('sends an object parameter schema for untyped user tools on the openai protocol', async ({ agent, model }) => {
+test('sends standard JSON schema user tools to the kimi protocol in a form Kimi accepts', async ({ agent, model }) => {
   agent.get(IAgentUserToolService).register({
-    name: 'UnionUserTool',
-    description: 'Tool with a top-level union parameter schema',
+    name: 'StandardSchemaTool',
+    description: 'Tool whose parameters use standard JSON Schema constructs',
     parameters: {
-      anyOf: [
-        { type: 'object', properties: { host: { type: 'string' } }, required: ['host'] },
-        { type: 'object', properties: { container: { type: 'string' } }, required: ['container'] },
-      ],
+      type: 'object',
+      properties: {
+        mode: { enum: ['auto', 0, 1] },
+        label: { type: ['string', 'null'] },
+        target: { type: 'string', anyOf: [{ enum: ['host'] }, { minLength: 2 }] },
+        codec: { type: 'object', properties: { codecName: { type: 'string' } }, required: ['codecName', 'codecType'] },
+        shape: { type: 'object', enum: ['circle', 'square'] },
+      },
     },
   });
   model.script(say('done'));
 
   await agent.rpc.prompt({ input: [{ type: 'text', text: 'hi' }] });
   expect(await agent.untilTurnEnd()).toContainEqual(completed);
+  expect(model.requests('main')[0]!.tools).toContain('StandardSchemaTool');
+});
 
-  const sent = model.requests('main')[0]!.view.tools.find((tool) => tool.name === 'UnionUserTool');
-  expect(sent?.parameters).toMatchObject({ type: 'object' });
+const PROVIDERS = [
+  { type: 'kimi', baseUrl: 'https://api.example.test/v1' },
+  { type: 'openai', baseUrl: 'https://api.example.test/v1' },
+  { type: 'anthropic', baseUrl: 'https://api.example.test' },
+  { type: 'google-genai', baseUrl: 'https://api.example.test' },
+] as const;
+
+function providerServices(type: (typeof PROVIDERS)[number]['type'], baseUrl: string) {
+  return configServices(() => ({
+    providers: { [type]: { type, apiKey: 'test-key', baseUrl } },
+    models: { 'mock-model': { provider: type, model: 'mock-model', maxContextSize: 1_000_000 } },
+    defaultProvider: type,
+    defaultModel: 'mock-model',
+  }));
+}
+
+const REPLAYED_CALL = { id: 'call_replayed', invalid: true } as const;
+
+const REPLAY_CASES = [
+  { ...PROVIDERS[1], returned: 'extension fields', marker: 'provider_state', step: call('LookupTool', {}, { ...REPLAYED_CALL, extensions: { provider_state: { turn: 1 } } }) },
+  { ...PROVIDERS[2], returned: 'signed thinking', marker: 'signature-1', step: thinkSigned('Plan the lookup.\n', 'signature-1', call('LookupTool', {}, REPLAYED_CALL)) },
+  { ...PROVIDERS[3], returned: 'thought signature', marker: 'c2lnbmF0dXJl', step: call('LookupTool', {}, { ...REPLAYED_CALL, extras: { thought_signature_b64: 'c2lnbmF0dXJl' } }) },
+];
+
+base.for(REPLAY_CASES)('sends back the $returned the $type model returned with a tool call', async ({ type, baseUrl, marker, step }) => {
+  const model = createFakeModel();
+  const agent = createTestAgent({ model }, providerServices(type, baseUrl), permissionModeServices('yolo'));
+  try {
+    model.script(step, say('done'));
+    await agent.rpc.prompt({ input: [{ type: 'text', text: 'Look it up.' }] });
+    expect(await agent.untilTurnEnd()).toContainEqual(completed);
+    expect(model.requests('main')[1]!.view.messages.filter(({ role }) => role === 'tool').map(({ callId }) => callId)).toEqual(['call_replayed']);
+    verifyModelOnce(model);
+    expect(JSON.stringify(model.requests('main')[1]!.body)).toContain(marker);
+  } finally {
+    await agent.dispose();
+    await model.close();
+  }
+});
+
+base.for(PROVIDERS)('sends MCP tool names that the $type protocol accepts', async ({ type, baseUrl }) => {
+  const home = await createTestHome('mcp-tool-names');
+  const model = createFakeModel();
+  const host = new HostEnvironmentService();
+  await host.ready;
+  const manager: McpConnectionManager = new McpConnectionManager({
+    environmentResolver: {
+      _serviceBrand: undefined,
+      inspect: () => agent.get(IAgentEnvironmentService).inspect(),
+      acquire: (_binding, required) => agent.get(IAgentEnvironmentService).acquire(required),
+      acquireWhenReady: (_binding, required) => agent.get(IAgentEnvironmentService).acquireWhenReady(required),
+    },
+    environmentId: 'local',
+    stdioCwd: home.workspace,
+  });
+  const agent = createTestAgent(
+    { model, cwd: home.workspace },
+    providerServices(type, baseUrl),
+    appService(IHostEnvironment, host),
+    execEnvServices({ processRunner: new HostProcessService() }),
+    mcpServices({ manager }),
+  );
+  try {
+    const entry = fakeMcpServer('docs.example', {
+      tools: [{ name: 'search pages/v2' }, { name: 'list_every_page_in_the_documentation_site_including_drafts_and_archives' }],
+    });
+    await manager.connectAll({ 'docs.example': { transport: 'stdio', command: entry.command, args: [...entry.args] } });
+    model.script(say('done'));
+    await agent.rpc.prompt({ input: [{ type: 'text', text: 'hi' }] });
+    expect(await agent.untilTurnEnd()).toContainEqual(completed);
+    expect(model.requests('main')[0]!.tools.filter((name) => name.startsWith('mcp__docs'))).toHaveLength(2);
+    verifyModelOnce(model);
+  } finally {
+    try {
+      await agent.dispose();
+    } finally {
+      await manager.shutdown();
+      await model.close();
+      await home.remove();
+    }
+  }
+});
+
+base.for([PROVIDERS[1], PROVIDERS[2]])('sends an object parameter schema for untyped user tools on the $type protocol', async ({ type, baseUrl }) => {
+  const model = createFakeModel();
+  const agent = await openTestAgent({ model }, providerServices(type, baseUrl));
+  try {
+    agent.get(IAgentUserToolService).register({
+      name: 'UnionUserTool',
+      description: 'Tool with a top-level union parameter schema',
+      parameters: {
+        anyOf: [
+          { type: 'object', properties: { host: { type: 'string' } }, required: ['host'] },
+          { type: 'object', properties: { container: { type: 'string' } }, required: ['container'] },
+        ],
+      },
+    });
+    model.script(say('done'));
+
+    await agent.rpc.prompt({ input: [{ type: 'text', text: 'hi' }] });
+    expect(await agent.untilTurnEnd()).toContainEqual(completed);
+    verifyModelOnce(model);
+
+    const sent = model.requests('main')[0]!.view.tools.find((tool) => tool.name === 'UnionUserTool');
+    expect(sent?.parameters).toMatchObject({ type: 'object' });
+  } finally {
+    await agent.dispose();
+    await model.close();
+  }
 });
 
 base('fails an engine test that leaves a scripted reply unused', async (context) => {
