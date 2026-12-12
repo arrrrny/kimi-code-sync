@@ -78,6 +78,7 @@
         ./packages/vite-preset
         ./apps/desktop
         ./apps/kimi-code
+        ./apps/kimi-inspect
         ./apps/vscode
         ./apps/vis
         ./apps/vis/server
