@@ -214,21 +214,6 @@
       "file": "packages/kap-server/AGENTS.md",
       "reference": "src/routes/v2/mcp.ts",
       "why": "Upstream v2 route path; not present in this fork's kap-server tree."
-    },
-    {
-      "file": "packages/agent-core-v2/AGENTS.md",
-      "reference": "src/features/featureAssemblyService.ts",
-      "why": "Stale upstream documentation path; the feature assembly moved into the app composition root in this tree."
-    },
-    {
-      "file": "packages/agent-core-v2/AGENTS.md",
-      "reference": "src/features/featureRegistry.ts",
-      "why": "Stale upstream documentation path; feature registration now lives under the app composition modules in this tree."
-    },
-    {
-      "file": "packages/kap-server/AGENTS.md",
-      "reference": "src/transport/registerDebugRoutes.ts",
-      "why": "Stale upstream documentation path; the debug RPC surface is no longer registered from a transport module in this tree."
     }
   ]
 }

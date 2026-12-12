@@ -54,7 +54,7 @@ export async function probeDebugSurface(options: {
   if (!res.ok) {
     throw new Error(
       `GET ${DEBUG_RPC_BASE}/channels answered HTTP ${res.status} — this server does not ` +
-        'mount the debug RPC surface. Start kap-server with --debug-endpoints on a loopback bind.',
+        'mount the debug RPC surface (removed upstream); kimi-inspect is suspended until ported.',
     );
   }
   const envelope = (await res.json()) as { code?: number; msg?: string };

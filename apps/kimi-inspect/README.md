@@ -1,22 +1,25 @@
 # kimi-inspect
 
-Web inspector for the kap-server `/api/v1/debug` RPC surface — a read/trigger
-window into a running Kimi Code engine (workspaces, sessions, agents, and the
-scoped DI registry).
+Web inspector for a running Kimi Code engine (workspaces, sessions, agents,
+and the scoped DI registry).
+
+> **Suspended.** The upstream restructure removed the `/api/v1/debug` RPC
+> surface (and the `--debug-endpoints` flag) this inspector talks to, and the
+> `@moonshot-ai/transcript` client it was built on is gone as well. The app is
+> excluded from the root build and lint graphs (see
+> `.changeset/kimi-inspect-build-graph-exclusion.md`); its source stays in the
+> tree until it is ported onto the kap-server conversation feed and the public
+> REST/WS surface.
 
 ## Run
 
-1. Start a kap-server with the debug surface mounted (repo dev scripts do this
-   for you): `pnpm dev:v1` / `pnpm dev:v2` from the repo root pass
-   `--debug-endpoints` on a loopback bind; the surface inherits the global
-   bearer auth.
-2. `pnpm --filter @moonshot-ai/kimi-inspect dev` — the Vite dev server proxies
-   `/api` to the server (`KIMI_SERVER_URL`, default `http://127.0.0.1:58627`)
-   and auto-discovers running instances
-   (`~/.kimi-code/server/instances`); switch servers from the header dropdown.
+`pnpm --filter @moonshot-ai/kimi-inspect dev` starts the Vite dev server: it
+proxies `/api` to a kap-server (`KIMI_SERVER_URL`, default
+`http://127.0.0.1:58627`) and auto-discovers running instances
+(`~/.kimi-code/server/instances`); switch servers from the header dropdown.
 
-A connection failure shows a blocking "Debug surface unavailable" screen —
-there is no fallback data source.
+The current source still targets the removed debug surface, so a connection
+fails with a blocking "Debug surface unavailable" screen.
 
 ## Views (left icon rail)
 
@@ -49,9 +52,10 @@ there is no fallback data source.
 
 ## Notes for maintainers
 
-- The channel layer (`src/channel/`) is a VS Code-style `ProxyChannel`:
-  `GET /api/v1/debug/channels` enumerates every scoped Service — there is no
-  whitelist; new Services appear automatically.
+- The channel layer (`src/channel/`) is a VS Code-style `ProxyChannel` built
+  around the removed `GET /api/v1/debug/channels` descriptor listing (it used
+  to enumerate every scoped Service, no whitelist); the port moves it onto the
+  public REST/WS surface.
 - There is no Service-event push channel besides the global events listed
   above; panels fetch/refresh on demand (react-query, 15 s poll) plus the
   `event.di.unit_changed` invalidation for the DI view.

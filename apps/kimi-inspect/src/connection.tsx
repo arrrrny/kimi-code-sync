@@ -214,10 +214,9 @@ function DebugSurfaceError({
         <h1 className="mb-1 text-lg font-semibold text-red-300">Debug surface unavailable</h1>
         <p className="mb-3 text-xs leading-relaxed text-neutral-400">
           Kimi Inspect talks to kap-server exclusively over the debug RPC surface (
-          <code className="text-neutral-300">/api/v1/debug</code>), and{' '}
-          <code className="text-neutral-300">{baseUrl}</code> does not serve it. Start kap-server
-          with <code className="text-neutral-300">--debug-endpoints</code> on a loopback bind and
-          retry.
+          <code className="text-neutral-300">/api/v1/debug</code>), which was removed upstream,
+          and <code className="text-neutral-300">{baseUrl}</code> does not serve it. The
+          inspector is suspended until it is ported onto the conversation feed.
         </p>
         <div className="mb-4 rounded bg-red-950/50 px-2 py-1.5 font-mono text-[11px] text-red-400">
           {error}
@@ -263,10 +262,9 @@ function ConnectScreen({
       >
         <h1 className="mb-1 text-lg font-semibold text-neutral-100">Kimi Inspect</h1>
         <p className="mb-5 text-xs text-neutral-500">
-          Connect to a kap-server started with{' '}
-          <code className="text-neutral-400">--debug-endpoints</code> (
-          <code className="text-neutral-400">/api/v1/debug</code>). Leave the URL empty to use the
-          same-origin dev proxy
+          Connect to a kap-server. The inspector is suspended: the{' '}
+          <code className="text-neutral-400">/api/v1/debug</code> surface it needs was removed
+          upstream. Leave the URL empty to use the same-origin dev proxy
           {` (${__KIMI_INSPECT_PROXY_TARGET__})`}.
         </p>
         {servers.length > 0 ? (
