@@ -256,9 +256,17 @@ describe('core structure policy', () => {
       error: { kind: 'provider', message: 'boom', retryable: true },
       request,
       appliedRecoveries: [],
+      attempt: 1,
+      maxAttempts: 10,
     })).toBeUndefined();
 
-    const proposal = await recovery.propose({ error: structureError, request, appliedRecoveries: [] });
+    const proposal = await recovery.propose({
+      error: structureError,
+      request,
+      appliedRecoveries: [],
+      attempt: 1,
+      maxAttempts: 10,
+    });
     expect(proposal).toMatchObject({ strategy: 'structure', action: 'strict' });
     const rewritten = proposal?.rewrite?.(request);
     expect(rewritten?.content.messages.map((message: Message) => message.role)).toEqual([
@@ -272,6 +280,8 @@ describe('core structure policy', () => {
       error: structureError,
       request,
       appliedRecoveries: [{ strategy: 'structure', action: 'strict' }],
+      attempt: 1,
+      maxAttempts: 10,
     })).toBeUndefined();
 
     const resolved = await resolver.resolve(
