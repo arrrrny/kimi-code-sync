@@ -44,6 +44,7 @@
     {"id": "C42", "feature": "为 web 或 rc 自定义页面标题", "surfaces": ["cli"], "risk": "P2", "sources": ["cli:web --web-title", "cli:rc --web-title"], "tests": ["apps/kimi-code/test/cli/web/web.test.ts"]},
     {"id": "C43", "feature": "启动 web 或 rc 时不自动打开浏览器", "surfaces": ["cli"], "risk": "P2", "sources": ["cli:web --no-open", "cli:rc --no-open"], "tests": ["apps/kimi-code/test/cli/web/web.test.ts"]},
     {"id": "C44", "feature": "kimi web --json：使用临时令牌启动服务，不打开浏览器并输出就绪 JSON", "surfaces": ["cli"], "risk": "P2", "sources": ["cli:web --json"], "tests": ["apps/kimi-code/test/cli/web/web.test.ts"]},
-    {"id": "C45", "feature": "kimi web rotate-token：轮换本地服务令牌并要求客户端重新认证", "surfaces": ["cli"], "risk": "P1", "sources": ["cli:web rotate-token"], "tests": ["apps/kimi-code/test/cli/web/web.test.ts"]}
+    {"id": "C45", "feature": "kimi web rotate-token：轮换本地服务令牌并要求客户端重新认证", "surfaces": ["cli"], "risk": "P1", "sources": ["cli:web rotate-token"], "tests": ["apps/kimi-code/test/cli/web/web.test.ts"]},
+    {"id": "C46", "feature": "kimi provider add-compatible：按地址、密钥和默认模型添加 OpenAI 兼容服务商", "surfaces": ["cli"], "risk": "P1", "sources": ["cli:provider add-compatible", "cli:provider add-compatible --base-url", "cli:provider add-compatible --api-key", "cli:provider add-compatible --default-model"], "tests": ["apps/kimi-code/test/cli/provider.test.ts"]}
   ]
 }

@@ -383,7 +383,7 @@ Manage providers in the shell — the non-interactive equivalent of `/provider` 
 kimi provider <action> [options]
 ```
 
-Five actions are available:
+Six actions are available:
 
 #### `kimi provider add <url>`
 
@@ -405,6 +405,30 @@ kimi provider add https://registry.example.com/v1/models/api.json
 ```
 
 If a provider ID already exists, it is removed and re-created. The default model is not set automatically; you can select one later with `-m` or `/model` in the TUI.
+
+#### `kimi provider add-compatible <providerId>`
+
+Register a plain OpenAI-compatible Chat Completions endpoint from nothing but its base URL and Bearer token. No custom registry (`api.json`) and no catalog entry is needed, so endpoints the public catalog does not describe (for example a self-hosted gateway or a vendor such as Baidu Qianfan) can be added directly. The command reads the model list from `<base-url>/models`, writes one `[providers.<providerId>]` entry of type `openai`, and creates a `[models."<providerId>/<modelId>"]` alias per discovered model, using the context window the endpoint reports. `<base-url>` must include the version path.
+
+| Parameter / Option | Description |
+| --- | --- |
+| `<providerId>` | Name to save the provider under, e.g. `baidu`. It prefixes every model alias (`baidu/<modelId>`) |
+| `--base-url <url>` | Endpoint base URL including the version path, e.g. `https://api.example.com/v1`. A full `.../chat/completions` URL is also accepted |
+| `--api-key <key>` | Bearer token sent to `<base-url>/models` and to every completion. Falls back to the `KIMI_PROVIDER_API_KEY` environment variable |
+| `--default-model <modelId>` | Optional — make `<providerId>/<modelId>` the default model. The id must appear in the endpoint's model list; matching is case-insensitive |
+
+```sh
+kimi provider add-compatible baidu --base-url https://api.example.com/v1 --api-key YOUR_KEY
+
+# Keep the token out of the shell history
+KIMI_PROVIDER_API_KEY=YOUR_KEY kimi provider add-compatible baidu --base-url https://api.example.com/v1
+
+# Pick the default model during registration
+kimi provider add-compatible baidu --base-url https://api.example.com/v1 \
+  --api-key YOUR_KEY --default-model ernie-5.5-flash-preview
+```
+
+An existing provider with the same ID is replaced, and aliases the endpoint no longer lists are removed. A provider you never made the default keeps your current `default_model`; otherwise the first discovered model becomes the default. Re-run the same command to refresh the model list, or use `/provider refresh` and `/refresh-catalog` in the TUI later.
 
 #### `kimi provider remove <providerId>`
 

@@ -3,6 +3,7 @@ import type { IScopeHandle, Scope } from '#/_base/di/scope';
 import { IAgentCommandService } from '#/agent/command/agentCommand';
 import { IAgentEnvironmentBindingService } from '#/agent/environmentBinding/environmentBinding';
 import { IAgentFullCompactionService } from '#/agent/fullCompaction/fullCompaction';
+import { IAgentKeyRotationService } from '#/agent/keyRotation/keyRotation';
 import { IAgentLoopService } from '#/agent/loop/loop';
 import { IAgentMcpService } from '#/agent/mcp/mcp';
 import { IAgentPermissionModeService } from '#/agent/permissionMode/permissionMode';
@@ -93,6 +94,7 @@ export const serviceRoutes: Readonly<Record<string, ServiceRoute>> = {
   agentTaskService: { id: IAgentTaskService, scope: LifecycleScope.Agent },
   agentMcpService: { id: IAgentMcpService, scope: LifecycleScope.Agent },
   agentFullCompactionService: { id: IAgentFullCompactionService, scope: LifecycleScope.Agent },
+  agentKeyRotationService: { id: IAgentKeyRotationService, scope: LifecycleScope.Agent },
 };
 
 const SCOPE_DEPTH: Readonly<Record<LifecycleScope, number>> = {

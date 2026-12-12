@@ -1,13 +1,16 @@
-import type {
-  KimiHarness,
-  ManagedAccountProfile,
-  ManagedAccountProfileResult,
-  ManagedWorkspace,
-  RefreshProviderModelsOptions,
-  RefreshProviderModelsResponse,
-  Session,
-  ThinkingEffort,
-  WorkspaceTarget,
+import {
+  removeProviderFromConfig,
+  type KimiConfig,
+  type KimiHarness,
+  type ManagedAccountProfile,
+  type ManagedAccountProfileResult,
+  type ManagedWorkspace,
+  type OAuthRef,
+  type RefreshProviderModelsOptions,
+  type RefreshProviderModelsResponse,
+  type Session,
+  type ThinkingEffort,
+  type WorkspaceTarget,
 } from '@moonshot-ai/kimi-code-sdk';
 import { formatBusinessWorkspaceName } from '@moonshot-ai/kimi-code-oauth';
 
@@ -16,6 +19,7 @@ import {
   matchedModelSwitchRule,
 } from '../commands/config';
 import type { SlashCommandHost } from '../commands/dispatch';
+import { createKimiCodeUserAgent } from '#/cli/host-identity';
 import {
   DEFAULT_OAUTH_PROVIDER_NAME,
   OAUTH_LOGIN_REQUIRED_STARTUP_NOTICE,
@@ -29,6 +33,11 @@ import {
   toManagedWorkspaceSummary,
 } from '../utils/business-membership';
 import { lazyModelSelection } from '../utils/model-switch';
+import {
+  refreshCatalogProviderModels,
+  type RefreshCatalogResult,
+  type RefreshProviderHost,
+} from '../utils/refresh-providers';
 import { thinkingEffortFromConfig } from '../utils/thinking-config';
 import type { AppState, KimiTUIOptions, ManagedWorkspaceSummary } from '../types';
 
@@ -465,9 +474,57 @@ export class AuthFlowController {
 
   async refreshOAuthProviderModels(): Promise<RefreshProviderModelsResponse> {
     const result = await this.host.harness.refreshProviderModels({ scope: 'oauth' });
+    await this.refreshAvailableModels();
+    return result;
+  }
+
+  async refreshCatalogModels(providerId?: string): Promise<RefreshCatalogResult> {
+    const result = await refreshCatalogProviderModels(this.buildRefreshHost(), { providerId });
     if (result.changed.length > 0) {
       await this.refreshAvailableModels();
     }
     return result;
+  }
+
+  private buildRefreshHost(): RefreshProviderHost {
+    const { host } = this;
+    const resolveOAuthToken = async (providerName: string, oauthRef?: OAuthRef): Promise<string> => {
+      const tokenProvider = host.harness.auth.resolveOAuthTokenProvider(providerName, oauthRef);
+      return tokenProvider.getAccessToken();
+    };
+    const userAgent = createKimiCodeUserAgent();
+    if (!host.harness.supportsAtomicSectionReplace()) {
+      return {
+        getConfig: () => host.harness.getConfig({ reload: true }),
+        removeProvider: (id) => host.harness.removeProvider(id),
+        setConfig: (patch) => host.harness.setConfig(patch),
+        resolveOAuthToken,
+        userAgent,
+      };
+    }
+    let staged: KimiConfig | undefined;
+    const requireStaged = (): KimiConfig => {
+      if (staged === undefined) {
+        throw new Error('refresh host: getConfig must be called before writes');
+      }
+      return staged;
+    };
+    return {
+      getConfig: async () => {
+        staged = await host.harness.getConfig({ reload: true });
+        return staged;
+      },
+      removeProvider: (id) => {
+        staged = removeProviderFromConfig(requireStaged(), id);
+        return Promise.resolve(staged);
+      },
+      setConfig: async (patch) => {
+        staged = { ...requireStaged(), ...patch } as KimiConfig;
+        await host.harness.replaceConfigSections(Object.fromEntries(Object.entries(patch)));
+        return staged;
+      },
+      resolveOAuthToken,
+      userAgent,
+    };
   }
 }

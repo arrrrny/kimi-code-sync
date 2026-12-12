@@ -383,7 +383,7 @@ kimi vis --host 0.0.0.0 --port 8123 --no-open
 kimi provider <action> [options]
 ```
 
-包含五个动作：
+包含六个动作：
 
 #### `kimi provider add <url>`
 
@@ -405,6 +405,30 @@ kimi provider add https://registry.example.com/v1/models/api.json
 ```
 
 如果某个 provider id 已存在，会先删除再重新写入。不会自动设置默认模型，后续可用 `-m` 或 TUI 内的 `/model` 选择。
+
+#### `kimi provider add-compatible <providerId>`
+
+只用一个 base URL 和一个 Bearer token 就能注册标准的 OpenAI 兼容 Chat Completions 端点。既不需要自定义 registry（`api.json`），也不需要目录里已有的条目，因此公开目录没有收录的端点（例如自建网关，或百度千帆这类厂商）可以直接添加。命令从 `<base-url>/models` 读取模型列表，写入一条 `type = "openai"` 的 `[providers.<providerId>]`，并为每个发现的模型创建 `[models."<providerId>/<modelId>"]` 别名，上下文窗口取自端点上报的值。`<base-url>` 需要包含版本路径。
+
+| 参数 / 选项 | 说明 |
+| --- | --- |
+| `<providerId>` | 保存该供应商时使用的名字，例如 `baidu`。它会作为每个模型别名的前缀（`baidu/<modelId>`） |
+| `--base-url <url>` | 端点 base URL，包含版本路径，例如 `https://api.example.com/v1`。也接受完整的 `.../chat/completions` 地址 |
+| `--api-key <key>` | 发送到 `<base-url>/models` 及每次补全请求的 Bearer token。未传时回退到环境变量 `KIMI_PROVIDER_API_KEY` |
+| `--default-model <modelId>` | 可选——把 `<providerId>/<modelId>` 设为默认模型。该 id 必须出现在端点的模型列表中，匹配不区分大小写 |
+
+```sh
+kimi provider add-compatible baidu --base-url https://api.example.com/v1 --api-key YOUR_KEY
+
+# 不把 token 写进 shell 历史
+KIMI_PROVIDER_API_KEY=YOUR_KEY kimi provider add-compatible baidu --base-url https://api.example.com/v1
+
+# 注册时直接指定默认模型
+kimi provider add-compatible baidu --base-url https://api.example.com/v1 \
+  --api-key YOUR_KEY --default-model ernie-5.5-flash-preview
+```
+
+同名的供应商会被替换，端点已不再列出的别名会被删除。如果原来的默认模型仍然存在，`default_model` 保持不变；否则第一个发现的模型成为默认。想刷新模型列表可以重跑同一条命令，之后也可以用 TUI 里的 `/provider refresh` 和 `/refresh-catalog`。
 
 #### `kimi provider remove <providerId>`
 

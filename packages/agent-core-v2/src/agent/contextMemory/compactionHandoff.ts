@@ -1,6 +1,7 @@
 import { grandTotal, usageSourceOf, type TokenUsage } from '@moonshot-ai/core/llm/usage';
 import { wrapSystemReminder } from '#/features/reminder/systemReminder';
 import {
+  collectCompactableUserMessages,
   defaultTokenEstimate,
   isRealUserInput,
   resolveCompactionRetentionStrategy,
@@ -50,6 +51,7 @@ export interface ContextCompactionShapeInput {
   readonly keptHeadUserMessageCount?: number;
   readonly droppedCount?: number;
   readonly legacyTail?: boolean;
+  readonly handoffPath?: string;
   readonly postCompactionBudget?: number;
   readonly protectedTailStart?: number;
   readonly retentionStrategy?: string;
@@ -136,7 +138,11 @@ export function buildContextCompactionShape(
   if (input.anchorInputTokens !== undefined) {
     const anchor = refreshRetainedAnchor(suffix[0], input.anchorInputTokens);
     const retainedSuffix = anchor === undefined ? suffix : [anchor, ...suffix.slice(1)];
-    const messages = [...retained.beforeSummary, summaryMessage, ...withContinuationReminder(retainedSuffix)];
+    const messages = [
+      ...retained.beforeSummary,
+      summaryMessage,
+      ...withContinuationReminder(retainedSuffix, input.handoffPath),
+    ];
     return {
       ...shared,
       tokensAfter: input.tokensAfter ?? projectCompactedTokens(messages, estimate),
@@ -145,7 +151,11 @@ export function buildContextCompactionShape(
     };
   }
 
-  const messages = [...retained.beforeSummary, summaryMessage, ...withContinuationReminder(suffix)];
+  const messages = [
+    ...retained.beforeSummary,
+    summaryMessage,
+    ...withContinuationReminder(suffix, input.handoffPath),
+  ];
   return {
     ...shared,
     tokensAfter: input.tokensAfter ?? projectCompactedTokens(messages, estimate),
@@ -198,13 +208,16 @@ function refreshRetainedAnchor(
   return { ...message, usage };
 }
 
-function withContinuationReminder(suffix: readonly ContextMessage[]): ContextMessage[] {
+function withContinuationReminder(
+  suffix: readonly ContextMessage[],
+  handoffPath?: string,
+): ContextMessage[] {
   const lateStart = suffix.findLastIndex((message) => message.role !== 'user') + 1;
   const exchange = suffix.slice(0, lateStart);
   const late = suffix.slice(lateStart);
   if (late.some(isRealUserInput)) return [...suffix];
   if (!isToolExchangeClosed(exchange)) return [...suffix];
-  return [...exchange, createCompactionContinuationMessage(), ...late];
+  return [...exchange, createCompactionContinuationMessage(handoffPath), ...late];
 }
 
 function isToolExchangeClosed(messages: readonly ContextMessage[]): boolean {
@@ -228,18 +241,39 @@ export function createCompactionSummaryMessage(text: string): ContextMessage {
   };
 }
 
-export function createCompactionContinuationMessage(): ContextMessage {
+export function createCompactionContinuationMessage(handoffPath?: string): ContextMessage {
   return {
     role: 'user',
-    content: [{ type: 'text', text: buildCompactionContinuationText() }],
+    content: [{ type: 'text', text: buildCompactionContinuationText(handoffPath) }],
     origin: { kind: 'injection', variant: COMPACTION_CONTINUATION_VARIANT },
   };
 }
 
-export function buildCompactionContinuationText(): string {
+export function buildCompactionContinuationText(handoffPath?: string): string {
+  const handoff = handoffPath?.trim() ?? '';
+  if (handoff.length > 0) {
+    return wrapSystemReminder(
+      `Context compaction is complete, and a handoff document for the work in progress is on disk at ${handoff}. Read it end to end now, before any other tool call and before replying to the user, then continue that work from the threads it records — this is the same task you were mid-way through, not a new one.`,
+    );
+  }
   return wrapSystemReminder(
     'Context compaction is complete — continue the work that was in progress when it began.',
   );
+}
+
+export function firstUserPromptText(
+  messages: readonly ContextMessage[],
+  maxChars = 2_000,
+): string | undefined {
+  const first = collectCompactableUserMessages(messages).at(0);
+  if (first === undefined) return undefined;
+  let text = '';
+  for (const part of first.content) {
+    if (part.type === 'text') text += part.text;
+  }
+  text = text.trim();
+  if (text.length === 0) return undefined;
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}...`;
 }
 
 function usesLegacyTailShape(input: ContextCompactionShapeInput): boolean {

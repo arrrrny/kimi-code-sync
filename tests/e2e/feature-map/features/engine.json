@@ -61,6 +61,11 @@
     {"id": "G32", "feature": "配置是否监视外部文件变化", "surfaces": ["tui", "desktop", "web", "acp", "cli", "kap"], "risk": "P1", "sources": ["config:watch"]},
     {"id": "G33", "feature": "配置工作区是否必须先取得信任", "surfaces": ["tui", "desktop", "web", "cli", "kap"], "risk": "P0", "sources": ["config:workspace"], "tests": ["packages/app-client/test/workspace-trust.test.ts", "apps/kimi-code/test/tui/kimi-tui-startup.test.ts"]},
     {"id": "G34", "feature": "按名称或路径禁用技能", "surfaces": ["tui", "desktop", "web", "acp", "cli", "kap"], "risk": "P1", "sources": ["config:skills"], "tests": ["packages/agent-core-v2/test/features/skill/catalog/skillDisablePolicy.test.ts", "packages/agent-core-v2/test/features/skill/project/skillCatalog.test.ts"]},
+    {"id": "G35", "feature": "配置上下文压缩专用模型", "surfaces": ["tui", "desktop", "web", "acp", "cli", "kap"], "risk": "P2", "sources": ["config:compactionModel"]},
+    {"id": "G36", "feature": "配置主模型重试耗尽后的备用模型", "surfaces": ["tui", "desktop", "web", "acp", "cli", "kap"], "risk": "P2", "sources": ["config:fallbackModel"]},
+    {"id": "G37", "feature": "配置订阅状态相关的开关", "surfaces": ["tui", "desktop", "web", "acp", "cli", "kap"], "risk": "P2", "sources": ["config:subscription"]},
+    {"id": "G38", "feature": "配置限流时接替的模型", "surfaces": ["tui", "desktop", "web", "acp", "cli", "kap"], "risk": "P2", "sources": ["config:substituteModel"]},
+    {"id": "G39", "feature": "配置图片检查使用的视觉模型", "surfaces": ["tui", "desktop", "web", "acp", "cli", "kap"], "risk": "P2", "sources": ["config:visualModel"]},
     {"id": "S01", "feature": "使用内置技能配置 MCP 服务", "surfaces": ["tui", "desktop", "web", "acp", "kap"], "risk": "P1", "sources": ["skill:MCP_CONFIG_SKILL"], "tests": ["packages/agent-core-v2/test/features/skill/catalog/builtinSkillSource.test.ts"], "note": "所列测试验证技能发现和可见性，不验证模型遵循技能正文的效果。"},
     {"id": "S02", "feature": "使用内置技能迁移 Claude Code 或 Codex 设置", "surfaces": ["tui", "desktop", "web", "acp", "kap"], "risk": "P1", "sources": ["skill:IMPORT_FROM_CC_CODEX_SKILL"], "tests": ["packages/agent-core-v2/test/features/skill/catalog/builtinSkillSource.test.ts"], "note": "所列测试验证技能发现和可见性，不验证模型遵循技能正文的效果。"},
     {"id": "S03", "feature": "使用内置技能修改产品配置", "surfaces": ["tui", "desktop", "web", "acp", "cli", "kap"], "risk": "P1", "sources": ["skill:UPDATE_CONFIG_SKILL"], "tests": ["packages/agent-core-v2/test/features/skill/catalog/builtinSkillSource.test.ts"], "note": "所列测试验证技能发现和可见性，不验证模型遵循技能正文的效果。"},
@@ -77,6 +82,12 @@
     {"id": "X05", "feature": "开启 agent 实时进度通知工具", "surfaces": ["tui", "desktop", "web", "acp", "cli", "kap"], "risk": "P2", "sources": ["flag:notify_user"], "tests": ["packages/agent-core-v2/test/features/notify/tools/notify-user.test.ts"], "flag": "notify_user"},
     {"id": "X06", "feature": "开启空闲时预测下一条提示词", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:prompt_prediction"], "tests": ["packages/agent-core-v2/test/features/promptPrediction/promptPrediction.test.ts"], "flag": "prompt_prediction"},
     {"id": "X07", "feature": "开启上下文组成和请求条目的检查", "surfaces": ["desktop", "web"], "risk": "P2", "sources": ["flag:context_inspector"], "tests": ["packages/agent-core-v2/test/features/tokenCounting/agent/tokenCounting.test.ts"], "flag": "context_inspector"},
-    {"id": "X08", "feature": "开启 Tower 多 agent 工作与评审流程", "surfaces": ["tui", "desktop", "web", "kap"], "risk": "P2", "sources": ["flag:tower"], "tests": ["packages/agent-core-v2/test/features/tower/towerFeature.test.ts"], "flag": "tower"}
+    {"id": "X08", "feature": "开启 Tower 多 agent 工作与评审流程", "surfaces": ["tui", "desktop", "web", "kap"], "risk": "P2", "sources": ["flag:tower"], "tests": ["packages/agent-core-v2/test/features/tower/towerFeature.test.ts"], "flag": "tower"},
+    {"id": "X09", "feature": "开启自动压缩前生成交接文档", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:compaction-handoff"], "flag": "compaction-handoff"},
+    {"id": "X10", "feature": "开启压缩使用单独配置的模型", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:compaction-model"], "flag": "compaction-model"},
+    {"id": "X11", "feature": "开启提供方级备用模型级联", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:fallback-model"], "flag": "fallback-model"},
+    {"id": "X12", "feature": "开启限流时切换到接替模型", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:substitute-model"], "flag": "substitute-model"},
+    {"id": "X13", "feature": "开启一次切换所有会话的模型", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:update-all-session-models"], "flag": "update-all-session-models"},
+    {"id": "X14", "feature": "开启图片检查使用单独的视觉模型", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:visual-model"], "flag": "visual-model"}
   ]
 }

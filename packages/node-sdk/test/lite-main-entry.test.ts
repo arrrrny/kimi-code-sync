@@ -9,10 +9,12 @@ it('is re-exported whole by the main entry, which adds only what runs the engine
   expect(mainOnly.toSorted()).toEqual([
     'KimiConfigRpcClient',
     'KimiForCodingProvider',
+    'PRIMARY_SUBAGENT_MODEL_CHOICE',
     'SDKRpcClientV2',
     'SECONDARY_DERIVED_MODEL_ALIAS',
     'createKimiConfigRpc',
     'createKimiHarness',
+    'removeProviderFromConfig',
   ]);
   for (const [name, value] of Object.entries(lite)) expect(mainExports.get(name)).toBe(value);
 });

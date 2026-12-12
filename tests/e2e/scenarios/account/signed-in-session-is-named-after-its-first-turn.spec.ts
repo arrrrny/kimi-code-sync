@@ -6,7 +6,7 @@ scenario(
   'names a signed-in session with the title the account writes after its first turn, and keeps the name after a restart and another turn',
   {
     kimiAccount: 'only',
-    config: { extra: { auto_session_title: true } },
+    config: { extra: { auto_session_title: true, subscription: { auto_session_title: true } } },
     except: { acp: 'kimi acp never asks the account for a session title: the editor names its own sessions.' },
   },
   async ({ product, model, kimi }) => {

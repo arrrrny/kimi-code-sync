@@ -9,6 +9,7 @@ import type { Hooks } from '#/hooks';
 export interface FullCompactionInput {
   readonly source: CompactionSource;
   readonly instruction?: string;
+  readonly withHandoff?: boolean;
 }
 
 export interface FullCompactionTask {
@@ -35,3 +36,5 @@ export interface IAgentFullCompactionService {
 }
 
 export const IAgentFullCompactionService = createDecorator<IAgentFullCompactionService>('agentFullCompactionService');
+
+export const FULL_COMPACTION_STEP_HOOK_ID = 'full-compaction';
