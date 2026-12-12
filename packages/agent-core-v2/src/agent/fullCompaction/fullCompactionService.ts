@@ -1,7 +1,5 @@
 import type { IDisposable } from '#/_base/di/lifecycle';
 import { Service } from "#/_base/di/service";
-import { LifecycleScope } from '#/app/scopes';
-import { ScopeActivation, registerScopedService } from '#/_base/di/scope';
 import { defineState } from '#/state/state';
 import { estimateMessageTokens } from '@moonshot-ai/core/llm/context-usage';
 import { AgentStatusUpdated } from '#/features/usage/agent/usageEvents';
@@ -70,7 +68,6 @@ import { ISessionRunGate } from '#/session/sessionActivity/sessionRunGate';
 import { renderCompactionInstruction } from './compactionInstruction';
 import { COMPACTION_HANDOFF_FLAG_ID } from './flag';
 import {
-  AgentHandoffDocumentService,
   IAgentHandoffDocumentService,
 } from './handoffDocument';
 import { renderHandoffInstruction, renderHandoffPointerFooter } from './handoffInstruction';
@@ -509,6 +506,7 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
         promise,
         trigger,
         tokenCount,
+        startedAt: Date.now(),
         originTurnId,
         quiescence,
         get requestId() {
@@ -1520,18 +1518,3 @@ function compactionCancelledReason(active: ActiveCompaction | null): Error {
   return new Error2(ErrorCodes.COMPACTION_CANCELLED, 'Compaction cancelled.');
 }
 
-registerScopedService(
-  LifecycleScope.Agent,
-  IAgentFullCompactionService,
-  AgentFullCompactionService,
-  ScopeActivation.OnScopeCreated,
-  'fullCompaction',
-);
-
-registerScopedService(
-  LifecycleScope.Agent,
-  IAgentHandoffDocumentService,
-  AgentHandoffDocumentService,
-  ScopeActivation.OnScopeCreated,
-  'fullCompactionHandoffDocuments',
-);

@@ -2208,7 +2208,9 @@ const isMainCompactingOrStarting = (sessionId: string): boolean =>
 
 const compaction = computed<CompactionStatus | null>(() => {
   const sid = rawState.activeSessionId;
-  return sid && isMainCompactingOrStarting(sid) ? { status: 'running' } : null;
+  if (!sid || !isMainCompactingOrStarting(sid)) return null;
+  const startedAt = agentStatesStore().stateOf(sid, MAIN_AGENT_ID)?.compactingStartedAt;
+  return { status: 'running', ...(startedAt === undefined ? {} : { startedAt }) };
 });
 
 const connection = computed<ConnectionState>(() => connectionStore().connection);
@@ -3812,6 +3814,8 @@ export function useKimiWebClient() {
       }
       sessionRoute.openSessionAdmin();
     },
+    openMainView: sessionRoute.openMainView,
+    closeMainView: sessionRoute.closeMainView,
     closeSessionAdmin: sessionRoute.closeSessionAdmin,
 
     sessionAdminItems: computed(() => sessionAdmin.state.items),
@@ -4013,6 +4017,7 @@ export function useKimiWebClient() {
     loadCatalogProviders: modelProvider.loadCatalogProviders,
     importCatalogProvider: modelProvider.importCatalogProvider,
     importCustomRegistry: modelProvider.importCustomRegistry,
+    fetchProviderModels: modelProvider.fetchProviderModels,
 
     modelsReady,
     presetCatalogProviders,

@@ -29,7 +29,7 @@ zread generate --stdio
 
 # kimi-inspect Agent Guide
 
-Web inspector for the kap-server `/api/v1/debug` RPC surface — workspace/session browser, per-session chat, and Service panels (data + trigger buttons) for the Session and Agent scopes.
+Web inspector for a running Kimi Code engine — workspace/session browser, per-session chat, and Service panels (data + trigger buttons) for the Session and Agent scopes. **Suspended**: the upstream restructure removed the `/api/v1/debug` RPC surface this app targets, so it is excluded from the root build/lint graphs until it is ported onto the conversation feed and the public REST/WS surface.
 
 ## Top-level views
 
@@ -50,7 +50,7 @@ The **Session scope** lives in the same right dock as the `Session` tab (`src/co
 
 ## Channel layer
 
-Built on its own old-klient-style channel layer (`src/channel/`: the VS Code `ProxyChannel` model — service-bound `IChannel`, HTTP `ProxyChannel` for calls routed to `/api/v1/debug`), typed by `agent-core-v2` Service interfaces; `GET /api/v1/debug/channels` loads the whole wire protocol 1:1 (every scoped Service, no whitelist). There is no Service-event push channel: panels fetch/refresh on demand (`Sidebar` polls react-query on a 15 s interval), and a connection failure shows a blocking "Debug surface unavailable" screen instead of falling back anywhere.
+Built on its own old-klient-style channel layer (`src/channel/`: the VS Code `ProxyChannel` model — service-bound `IChannel`, HTTP `ProxyChannel` for calls that were routed to the now-removed `/api/v1/debug` surface), typed by `agent-core-v2` Service interfaces; the removed `GET /api/v1/debug/channels` used to load the whole wire protocol 1:1 (every scoped Service, no whitelist). There is no Service-event push channel: panels fetch/refresh on demand (`Sidebar` polls react-query on a 15 s interval), and a connection failure shows a blocking "Debug surface unavailable" screen instead of falling back anywhere.
 
 ## Session activity
 

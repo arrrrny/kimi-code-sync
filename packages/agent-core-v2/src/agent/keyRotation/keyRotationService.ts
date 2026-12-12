@@ -1,6 +1,4 @@
 import { Service } from '#/_base/di/service';
-import { ScopeActivation, registerScopedService } from '#/_base/di/scope';
-import { LifecycleScope } from '#/app/scopes';
 import { IAgentProfileService } from '#/agent/profile/profile';
 import {
   keyEntries,
@@ -77,11 +75,3 @@ export class AgentKeyRotationService extends Service implements IAgentKeyRotatio
     return this.profile.resolveModel(alias).providerName;
   }
 }
-
-registerScopedService(
-  LifecycleScope.Agent,
-  IAgentKeyRotationService,
-  AgentKeyRotationService,
-  ScopeActivation.OnScopeCreated,
-  'keyRotation',
-);

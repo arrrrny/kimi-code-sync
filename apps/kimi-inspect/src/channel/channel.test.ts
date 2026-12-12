@@ -171,9 +171,9 @@ describe('probeDebugSurface', () => {
     expect(calls[0]!.init?.headers).toEqual({ authorization: 'Bearer tok' });
   });
 
-  it('throws a --debug-endpoints hint when the surface is not mounted (HTTP 404)', async () => {
+  it('throws a suspended-inspector hint when the surface is not mounted (HTTP 404)', async () => {
     stubProbeFetch(() => ({ ok: false, status: 404 }));
-    await expect(probeDebugSurface({ baseUrl: 'http://h:6' })).rejects.toThrow(/--debug-endpoints/);
+    await expect(probeDebugSurface({ baseUrl: 'http://h:6' })).rejects.toThrow(/suspended/);
   });
 
   it('throws an unreachable-server error when fetch itself fails', async () => {

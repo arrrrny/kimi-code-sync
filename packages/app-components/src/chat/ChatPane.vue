@@ -8,7 +8,7 @@ import { computed, inject, nextTick, onMounted, onUnmounted, provide, reactive, 
 import { useI18n } from 'vue-i18n';
 import type { ChatTurn, ApprovalBlock, OpenMediaRequest, ToolMedia, QueuedPromptView, TurnAttachment, UIQuestion } from '@moonshot-ai/app-core/client/types';
 import type { ModelContextSnapshot } from '@moonshot-ai/app-core/conversation';
-import type { AppSessionRatingResponse, AppSessionWorktree } from '@moonshot-ai/app-core/api';
+import type { AppSessionRatingResponse, AppSessionWorktree, CompactionStatus } from '@moonshot-ai/app-core/api';
 import { collectTurnImages, formatProviderErrorMessage, turnAttachmentToMedia } from '@moonshot-ai/app-core/client';
 import ToolCall from './ToolCall.vue';
 import { BrowserToolContextKey } from './tool-calls/browserToolContext';
@@ -129,7 +129,7 @@ const props = withDefaults(
     turnActive?: boolean;
     working?: boolean;
     sessionLoading?: boolean;
-    compaction?: { status: 'running' } | null;
+    compaction?: CompactionStatus | null;
     hasMoreMessages?: boolean;
     loadingMore?: boolean;
     loadingMoreError?: boolean;
@@ -1810,7 +1810,7 @@ function streamingTailIndex(turn: ChatTurn): number | null {
         <span v-if="turnErrorDisplayMessage" class="tf-sub">{{ turnErrorDisplayMessage }}</span>
         <span v-if="turnErrorMeta" class="tf-meta" :title="turnErrorMeta">{{ turnErrorMeta }}</span>
       </div>
-      <Button v-if="!readOnly" variant="secondary" size="sm" @click="emit('resumeTurn')">
+      <Button v-if="!readOnly" variant="outline" @click="emit('resumeTurn')">
         {{ t('conversation.turnFailedResume') }}
       </Button>
     </div>
@@ -1844,7 +1844,7 @@ function streamingTailIndex(turn: ChatTurn): number | null {
           :idle="!showWorking && !isCompacting"
           :static-label="isCompacting"
         >
-          <ActivityNotice v-if="isCompacting" />
+          <ActivityNotice v-if="isCompacting" :started-at="compaction?.startedAt" />
           <span v-else-if="showWorking && isRetrying" class="sending-retry-reason">{{ retryReason }}</span>
         </WorkingIndicator>
       </Tooltip>
@@ -2367,6 +2367,13 @@ function streamingTailIndex(turn: ChatTurn): number | null {
 }
 .turn-failed :deep(.ui-button) {
   user-select: none;
+}
+.turn-failed :deep(.ui-button:not(:disabled)) {
+  background: var(--color-surface-raised);
+}
+.turn-failed :deep(.ui-button:not(:disabled):hover) {
+  background: var(--color-surface-raised);
+  border-color: var(--color-line-strong);
 }
 .tf-chip {
   display: inline-flex;

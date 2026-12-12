@@ -52,14 +52,6 @@
           nodejs-slim = nodejsFor pkgs;
         };
 
-      # -------------------------------------------------------------------
-      # Workspace members (kept in sync with pnpm-workspace.yaml).
-      #
-      # HARD REQUIREMENT: whenever you add or remove a workspace package,
-      # you MUST update both lists below. Missing a path will break the Nix
-      # build (src fileset silently drops files); missing a name will break
-      # pnpmConfigHook (dependencies for that workspace won't be fetched).
-      # -------------------------------------------------------------------
       workspacePaths = [
         ./packages/acp-server
         ./packages/agent-core-v2
@@ -86,6 +78,7 @@
         ./packages/vite-preset
         ./apps/desktop
         ./apps/kimi-code
+        ./apps/kimi-inspect
         ./apps/vscode
         ./apps/vis
         ./apps/vis/server
