@@ -813,16 +813,21 @@ export async function handleRefreshCatalogCommand(
     return;
   }
 
-  if (result.failed.length > 0) {
+  const changed = result.changed.length;
+  const failed = result.failed.length;
+  if (failed > 0) {
     const reasons = result.failed
       .map((f) => `${f.provider}: ${f.reason}`)
       .join('; ');
-    spinner.stop({ ok: false, label: 'Some catalogs failed to refresh.' });
+    const label =
+      changed === 0
+        ? 'Some catalogs failed to refresh.'
+        : `Refreshed ${String(changed)} provider catalog${changed === 1 ? '' : 's'}; ${String(failed)} catalog${failed === 1 ? '' : 's'} failed.`;
+    spinner.stop({ ok: false, label });
     host.showError(`Catalog refresh partial: ${reasons}`);
     return;
   }
 
-  const changed = result.changed.length;
   const label =
     changed === 0
       ? 'Catalogs up to date.'

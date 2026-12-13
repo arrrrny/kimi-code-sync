@@ -802,6 +802,39 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
     ]);
   });
 
+  it('continues with the remaining providers when one credential cannot resolve', async () => {
+    vi.stubEnv('KIMI_TEST_MISSING_CATALOG_KEY', '');
+    const config: ManagedKimiConfigShape = {
+      providers: {
+        broken: {
+          type: 'openai',
+          baseUrl: 'https://broken.example.test/v1',
+          apiKeyEnv: 'KIMI_TEST_MISSING_CATALOG_KEY',
+        },
+        opencode: { type: 'openai', baseUrl, apiKey: 'sk-test-token' },
+      },
+      telemetry: true,
+    };
+    const host = makeRefreshHost(config);
+    const fetchMock = vi.fn<FetchMock>(async (input) => {
+      expect(fetchInputUrl(input)).toBe(`${baseUrl}/models`);
+      return new Response(JSON.stringify({ data: [{ id: 'new-model' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await refreshProviderCatalog(host, {});
+
+    expect(result.failed).toEqual([
+      { provider: 'broken', reason: expect.stringContaining('KIMI_TEST_MISSING_CATALOG_KEY') },
+    ]);
+    expect(result.changed.map((change) => change.providerId)).toEqual(['opencode']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
+  });
+
   it('scoped refresh only touches the targeted openai provider', async () => {
     const config: ManagedKimiConfigShape = {
       providers: {
