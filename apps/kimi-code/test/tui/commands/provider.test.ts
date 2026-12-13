@@ -7,7 +7,11 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import type { SlashCommandHost } from '#/tui/commands';
-import { handleProviderCommand, setDefaultModel } from '#/tui/commands/provider';
+import {
+  handleProviderCommand,
+  handleRefreshCatalogCommand,
+  setDefaultModel,
+} from '#/tui/commands/provider';
 import { promptApiKey, promptKeyProxyUrl } from '#/tui/commands/prompts';
 
 const ESC = String.fromCodePoint(27);
@@ -616,6 +620,83 @@ describe('handleProviderCommand key flows', () => {
     expect(written.providers['acme']!.rotateKeys).toBe(false);
     expect(host.showError).not.toHaveBeenCalled();
     expect(host.showStatus).toHaveBeenCalledWith('Key rotation disabled for acme');
+  });
+});
+
+function makeCatalogHost(
+  result:
+    | {
+        changed: Array<{ providerId: string; providerName: string; added: number; removed: number }>;
+        unchanged: string[];
+        failed: Array<{ provider: string; reason: string }>;
+      }
+    | Error,
+) {
+  const spinner = { stop: vi.fn() };
+  const host = {
+    showProgressSpinner: vi.fn(() => spinner),
+    showStatus: vi.fn(),
+    showError: vi.fn(),
+    authFlow: {
+      refreshCatalogModels: vi.fn(async () => {
+        if (result instanceof Error) throw result;
+        return result;
+      }),
+    },
+  } as unknown as SlashCommandHost & {
+    showError: ReturnType<typeof vi.fn>;
+    showStatus: ReturnType<typeof vi.fn>;
+    authFlow: { refreshCatalogModels: ReturnType<typeof vi.fn> };
+  };
+  return { host, spinner };
+}
+
+describe('handleRefreshCatalogCommand', () => {
+  it('reports both refreshed and failed catalogs for a mixed result', async () => {
+    const { host, spinner } = makeCatalogHost({
+      changed: [
+        { providerId: 'a', providerName: 'a', added: 1, removed: 0 },
+        { providerId: 'b', providerName: 'b', added: 1, removed: 0 },
+        { providerId: 'c', providerName: 'c', added: 1, removed: 0 },
+      ],
+      unchanged: [],
+      failed: [{ provider: 'broken', reason: 'HTTP 500' }],
+    });
+
+    await handleRefreshCatalogCommand(host, undefined);
+
+    expect(spinner.stop).toHaveBeenCalledWith({
+      ok: false,
+      label: 'Refreshed 3 provider catalogs; 1 catalog failed.',
+    });
+    expect(host.showError).toHaveBeenCalledWith('Catalog refresh partial: broken: HTTP 500');
+  });
+
+  it('keeps the failure-only message when nothing was refreshed', async () => {
+    const { host, spinner } = makeCatalogHost({
+      changed: [],
+      unchanged: [],
+      failed: [{ provider: 'broken', reason: 'HTTP 500' }],
+    });
+
+    await handleRefreshCatalogCommand(host, undefined);
+
+    expect(spinner.stop).toHaveBeenCalledWith({ ok: false, label: 'Some catalogs failed to refresh.' });
+    expect(host.showError).toHaveBeenCalledWith('Catalog refresh partial: broken: HTTP 500');
+  });
+
+  it('reports a fully successful refresh with the changed count', async () => {
+    const { host, spinner } = makeCatalogHost({
+      changed: [{ providerId: 'a', providerName: 'a', added: 2, removed: 1 }],
+      unchanged: ['b'],
+      failed: [],
+    });
+
+    await handleRefreshCatalogCommand(host, undefined);
+
+    expect(spinner.stop).toHaveBeenCalledWith({ ok: true, label: 'Refreshed 1 provider catalog.' });
+    expect(host.showStatus).toHaveBeenCalledWith('Refreshed 1 provider catalog.', 'success');
+    expect(host.showError).not.toHaveBeenCalled();
   });
 });
 

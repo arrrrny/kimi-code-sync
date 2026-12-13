@@ -839,10 +839,9 @@ export async function refreshProviderCatalog(
     if (!openAiCompatibleTypes.has(provider.type ?? '')) continue;
     if (readCustomRegistrySource(provider) !== undefined) continue;
     if (provider.baseUrl === undefined || provider.baseUrl.length === 0) continue;
-    const apiKey = resolveProviderApiKey(provider, providerId);
-    if (apiKey === undefined) continue;
-
     try {
+      const apiKey = resolveProviderApiKey(provider, providerId);
+      if (apiKey === undefined) continue;
       const models = await fetchOpenAIProviderModels(provider.baseUrl, apiKey, {
         userAgent: options.userAgent ?? host.userAgent,
       });
