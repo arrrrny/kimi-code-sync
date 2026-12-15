@@ -97,7 +97,7 @@ packages/core/test/llm/protocol/x-opencode-session.test.ts            :: x-openc
 packages/agent-core-v2/src/features/providerCatalog/catalog/errors.ts                     :: isTerminalProviderApiError
 
 # --- /refresh-catalog live models.dev enrichment (OpenAI-compatible providers) ---
-packages/oauth/src/modelsDevCatalog.ts                              :: lookupModelsDevModel
+packages/account/src/modelsDevCatalog.ts                              :: lookupModelsDevModel
 apps/kimi-code/src/tui/utils/refresh-providers.ts                   :: refreshCatalogProviderModels
 
 # --- auto session titles stay opt-in (privacy default, sync 2026-09-14) ---

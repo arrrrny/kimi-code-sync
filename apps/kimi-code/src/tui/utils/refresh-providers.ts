@@ -7,7 +7,7 @@ import {
   type RefreshProviderOptions,
   type RefreshProviderScope,
   type RefreshResult,
-} from '@moonshot-ai/kimi-code-oauth';
+} from '@moonshot-ai/kimi-code-account';
 import type { KimiConfig, KimiConfigPatch, OAuthRef } from '@moonshot-ai/kimi-code-sdk';
 
 export interface RefreshProviderHost {

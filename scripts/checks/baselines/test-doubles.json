@@ -7,7 +7,7 @@
     "packages/klient/test/helpers/conformance.ts": 1
   },
   "plugin-marketplace-stub": {
-    "packages/kap-server/test/plugins.test.ts": 1,
-    "packages/oauth/test/openai-compatible.test.ts": 7
+    "packages/account/test/openai-compatible.test.ts": 7,
+    "packages/kap-server/test/plugins.test.ts": 1
   }
 }
