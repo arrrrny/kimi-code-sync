@@ -83,7 +83,7 @@
     {"id": "X06", "feature": "开启空闲时预测下一条提示词", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:prompt_prediction"], "tests": ["packages/agent-core-v2/test/features/promptPrediction/promptPrediction.test.ts"], "flag": "prompt_prediction"},
     {"id": "X07", "feature": "开启上下文组成和请求条目的检查", "surfaces": ["desktop", "web"], "risk": "P2", "sources": ["flag:context_inspector"], "tests": ["packages/agent-core-v2/test/features/tokenCounting/agent/tokenCounting.test.ts"], "flag": "context_inspector"},
     {"id": "X08", "feature": "开启 Tower 多 agent 工作与评审流程", "surfaces": ["tui", "desktop", "web", "kap"], "risk": "P2", "sources": ["flag:tower"], "tests": ["packages/agent-core-v2/test/features/tower/towerFeature.test.ts"], "flag": "tower"},
-{"id": "X09", "feature": "开启全屏模式的新渲染引擎", "surfaces": ["tui"], "risk": "P2", "sources": ["flag:tui_dom"], "tests": ["packages/agent-core-v2/test/features/tuiDom/flag.test.ts", "apps/kimi-code/test/tui/create-interactive-tui.test.ts"], "flag": "tui_dom"},
+    {"id": "X09", "feature": "开启全屏模式的新渲染引擎", "surfaces": ["tui"], "risk": "P2", "sources": ["flag:tui_dom"], "tests": ["packages/agent-core-v2/test/features/tuiDom/flag.test.ts", "apps/kimi-code/test/tui/create-interactive-tui.test.ts"], "flag": "tui_dom"},
     {"id": "X15", "feature": "开启自动压缩前生成交接文档", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:compaction-handoff"], "flag": "compaction-handoff"},
     {"id": "X16", "feature": "开启压缩使用单独配置的模型", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:compaction-model"], "flag": "compaction-model"},
     {"id": "X17", "feature": "开启提供方级备用模型级联", "surfaces": ["tui", "desktop", "web"], "risk": "P2", "sources": ["flag:fallback-model"], "flag": "fallback-model"},
