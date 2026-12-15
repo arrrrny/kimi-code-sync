@@ -78,6 +78,7 @@
         ./packages/vite-preset
         ./apps/desktop
         ./apps/kimi-code
+        ./apps/kimi-inspect
         ./apps/vscode
         ./apps/vis
         ./apps/vis/server
@@ -114,6 +115,7 @@
         "kimi-code-app"
         "@moonshot-ai/kimi-code"
         "kimi-code"
+        "@moonshot-ai/kimi-inspect"
         "@moonshot-ai/vis"
         "@moonshot-ai/vis-server"
         "@moonshot-ai/vis-web"
@@ -171,7 +173,7 @@
               inherit (finalAttrs) pname version src pnpmWorkspaces;
               inherit pnpm;
               fetcherVersion = 5;
-              hash = "sha256-9SrCf+JS0ESCzwUz3ph+du+fTG33QDYHDSYHBIYFlP4=";
+              hash = "sha256-N5dj8Z37OHw8rSjt9+wy8coETm+T8AxjrxKGkdv6Cbw=";
             };
 
             nativeBuildInputs = [

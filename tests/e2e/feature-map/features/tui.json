@@ -70,6 +70,19 @@
     {"id": "T68", "feature": "用斜杠菜单激活自定义或插件技能，将正文发给模型", "surfaces": ["tui"], "risk": "P1", "tests": ["apps/kimi-code/test/tui/kimi-tui-message-flow.test.ts"]},
     {"id": "T69", "feature": "回合结束时执行 Stop hook，收到拦截理由后只续跑一次", "surfaces": ["tui"], "risk": "P1", "tests": ["packages/agent-core-v2/test/features/externalHooks/integration.test.ts"]},
     {"id": "T70", "feature": "按配置等待 MCP 启动，使首条消息即可使用已就绪工具", "surfaces": ["tui"], "risk": "P1", "tests": ["packages/agent-core-v2/test/session/mcp/sessionMcpService.test.ts"]},
-    {"id": "T71", "feature": "按配置关闭子 agent 超时后等待它正常完成", "surfaces": ["tui"], "risk": "P1", "tests": ["packages/agent-core-v2/test/session/subagent/runAgentTurn.test.ts"]}
+    {"id": "T71", "feature": "按配置关闭子 agent 超时后等待它正常完成", "surfaces": ["tui"], "risk": "P1", "tests": ["packages/agent-core-v2/test/session/subagent/runAgentTurn.test.ts"]},
+    {"id": "T72", "feature": "/update-all-session-models：一次切换当前会话和最近使用会话的模型", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:update-all-session-models"]},
+    {"id": "T73", "feature": "/visual-model：配置检查图片用的视觉模型", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:visual-model"]},
+    {"id": "T74", "feature": "/squeeze-model：配置上下文压缩使用的模型", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:squeeze-model"]},
+    {"id": "T75", "feature": "/squeeze-model-secondary：配置压缩失败后尝试的备用压缩模型", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:squeeze-model-secondary"]},
+    {"id": "T76", "feature": "/fallback-model：配置主模型重试耗尽后使用的备用模型", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:fallback-model"]},
+    {"id": "T77", "feature": "/fallback-model-secondary：配置第一备用模型也耗尽后使用的第二备用模型", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:fallback-model-secondary"]},
+    {"id": "T78", "feature": "/substitute-model：配置遇到限流时接替的模型", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:substitute-model"]},
+    {"id": "T79", "feature": "/refresh-catalog：刷新 OpenAI 兼容提供方的模型目录", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:refresh-catalog"]},
+    {"id": "T80", "feature": "/compact-with-handoff：先写交接文档再压缩上下文", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:compact-with-handoff"]},
+    {"id": "T81", "feature": "/compact-threshold：查看或设置本会话自动压缩的触发比例", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:compact-threshold"]},
+    {"id": "T82", "feature": "/compact-threshold-k：查看或设置本会话自动压缩的 token 上限", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:compact-threshold-k"]},
+    {"id": "T83", "feature": "/queue：管理已排队的消息", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:queue"]},
+    {"id": "T84", "feature": "/fork-and-switch：分叉当前会话并立即切换过去", "surfaces": ["tui"], "risk": "P2", "sources": ["tui-command:fork-and-switch"]}
   ]
 }

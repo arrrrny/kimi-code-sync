@@ -452,6 +452,7 @@ export type CancelPromptPredictionResponse = z.infer<typeof cancelPromptPredicti
 
 export const compactSessionBodySchema = z.object({
   instruction: z.string().optional(),
+  withHandoff: z.boolean().optional(),
 });
 
 export const compactSessionRequestSchema = z.preprocess(

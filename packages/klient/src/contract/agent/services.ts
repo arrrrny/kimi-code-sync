@@ -15,6 +15,7 @@ import {
   runShellCommandPayloadSchema,
   environmentBindingSchema,
   setModelResultSchema,
+  sessionModelOverrideKindSchema,
   shellCommandResultSchema,
   steerResultSchema,
   steerEntrySchema,
@@ -76,6 +77,9 @@ export const agentProfileContract = {
   setModel: { input: z.tuple([z.string()]), output: setModelResultSchema },
   setThinking: { input: z.tuple([z.string()]), output: noResult },
   getEffectiveThinkingLevel: { input: z.tuple([]), output: z.string() },
+  setSessionModelOverride: { input: z.tuple([sessionModelOverrideKindSchema, z.string().nullable()]), output: noResult },
+  getSessionModelOverride: { input: z.tuple([sessionModelOverrideKindSchema]), output: maybe(z.string()) },
+  getAllSessionModelOverrides: { input: z.tuple([]), output: z.record(z.string(), z.string()) },
 } satisfies ServiceContract;
 
 export const agentUsageContract = {
@@ -105,10 +109,50 @@ export const agentMcpContract = {
 export const fullCompactionInputSchema = z.object({
   source: z.enum(['manual', 'auto']),
   instruction: z.string().optional(),
+  withHandoff: z.boolean().optional(),
 });
 
 export const agentFullCompactionContract = {
   begin: { input: z.tuple([fullCompactionInputSchema]), output: z.boolean() },
+} satisfies ServiceContract;
+
+export const rotateApiKeyInputSchema = z.object({
+  provider: z.string().optional(),
+});
+
+export const rotateApiKeyResultSchema = z.discriminatedUnion('outcome', [
+  z.object({
+    outcome: z.literal('rotated'),
+    provider: z.string(),
+    previousKeyId: z.string().optional(),
+    previousName: z.string().optional(),
+    keyId: z.string(),
+    name: z.string(),
+    position: z.number(),
+    keyCount: z.number(),
+  }),
+  z.object({
+    outcome: z.literal('already-advanced'),
+    provider: z.string(),
+    keyId: z.string(),
+    name: z.string(),
+  }),
+  z.object({
+    outcome: z.literal('unavailable'),
+    provider: z.string(),
+    reason: z.enum([
+      'rotate-keys-off',
+      'single-key',
+      'managed-provider',
+      'oauth-provider',
+      'unknown-provider',
+      'no-active-key',
+    ]),
+  }),
+]);
+
+export const agentKeyRotationContract = {
+  rotate: { input: z.tuple([rotateApiKeyInputSchema]), output: rotateApiKeyResultSchema },
 } satisfies ServiceContract;
 
 export const agentTaskContract = {

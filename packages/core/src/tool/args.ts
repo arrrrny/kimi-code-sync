@@ -100,15 +100,15 @@ export function invalidToolArgsMessage(toolName: string, issue: string): string 
 }
 
 function formatValidationError(error: ErrorObject): string {
+  const path = error.instancePath ? `${error.instancePath} ` : '';
   if (error.keyword === 'required' && 'missingProperty' in error.params) {
-    return `must have required property '${String(error.params['missingProperty'])}'`;
+    return `${path}must have required property '${String(error.params['missingProperty'])}'`;
   }
 
   if (error.keyword === 'additionalProperties' && 'additionalProperty' in error.params) {
-    return `must NOT have additional property '${String(error.params['additionalProperty'])}'`;
+    return `${path}must NOT have additional property '${String(error.params['additionalProperty'])}'`;
   }
 
-  const path = error.instancePath ? `${error.instancePath} ` : '';
   return `${path}${error.message ?? 'is invalid'}`;
 }
 
