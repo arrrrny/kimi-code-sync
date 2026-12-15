@@ -2,7 +2,7 @@ import {
   KIMI_CODE_PROVIDER_NAME,
   resolveKimiCodeOAuthKey,
   resolveKimiCodeOAuthRef,
-} from '@moonshot-ai/kimi-code-oauth';
+} from '@moonshot-ai/kimi-code-account';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { refreshAllProviderModels, refreshCatalogProviderModels } from '../../../src/tui/utils/refresh-providers';
