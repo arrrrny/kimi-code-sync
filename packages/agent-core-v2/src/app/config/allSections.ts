@@ -18,6 +18,8 @@ import '#/app/agentIdentity/configSection';
 import '#/features/externalHooks/configSection';
 import '#/features/swarm/configSection';
 import '#/session/subagent/configSection';
+import '#/session/substitute/configSection';
+import '#/app/subscription/configSection';
 import '#/agent/toolPolicy/configSection';
 import '#/agent/permissionMode/configSection';
 import '#/app/update/configSection';

@@ -7,6 +7,8 @@ import { ToolAccesses } from '#/tool/toolContract';
 import { ToolOutputAccumulator } from '#/tool/output-accumulator';
 import { IAgentLoopService } from '#/agent/loop/loop';
 import { IWebSearchProviderService } from '#/features/web/app/webSearch/webSearch';
+import { IConfigService } from '#/app/config/config';
+import { isSubscriptionMethodEnabled } from '#/app/subscription/subscription';
 
 import {
   IWebSearchTool,
@@ -23,6 +25,7 @@ export class WebSearchTool implements IWebSearchTool {
 
   constructor(
     @IWebSearchProviderService private readonly providerService: IWebSearchProviderService,
+    @IConfigService private readonly config: IConfigService,
     @IAgentLoopService private readonly loop: IAgentLoopService,
   ) {}
 
@@ -44,6 +47,9 @@ export class WebSearchTool implements IWebSearchTool {
     ctx: ToolExecuteContext<WebSearchInput, AgentToolContext, AgentToolFields, AgentToolPrepared>,
   ): Promise<ToolReturn> {
     const { args, call, signal } = ctx;
+    if (!isSubscriptionMethodEnabled(this.config, 'web_search')) {
+      return failedToolReturn('Web search is disabled by configuration.');
+    }
     const provider = this.providerService.getWebSearchProvider(this.loop.getModel());
     if (provider === undefined) {
       return failedToolReturn(

@@ -3,6 +3,10 @@
     {
       "project": "@moonshot-ai/pi-tui",
       "reason": "pi-tui's suite is written for node:test and runs through the package test script; its Vitest project includes no files, so there is nothing for the preset to isolate. Converting a test file to Vitest means giving the project a setup file and removing this entry."
+    },
+    {
+      "project": "minidb",
+      "reason": "The minidb package contains only AGENTS.md in this fork; no Vitest config or setup files exist yet. When minidb source is added, create a vitest.config.ts with setupFiles calling useIsolatedTestProcess() and remove this entry."
     }
   ]
 }

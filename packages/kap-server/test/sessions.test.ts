@@ -1506,6 +1506,8 @@ describe('server-v2 /api/v1/sessions', () => {
         'storage = "file"',
         'key = "kimi-code"',
         '',
+        '[subscription]',
+        'auto_session_title = true',
       ].join('\n'),
       'utf-8',
     );
@@ -2964,6 +2966,36 @@ describe('server-v2 /api/v1/sessions', () => {
       const response = await postJson<null>(`/api/v1/sessions/${id}:compact`, { instruction: 'keep the plan' });
       expect(response.body.code).toBe(40910);
       expect(submitManual).toHaveBeenCalledWith({ instruction: 'keep the plan' });
+    } finally {
+      submitManual.mockRestore();
+    }
+  });
+
+  it('forwards withHandoff to submitManual() when :compact is requested with the handoff flag', async () => {
+    const created = await postJson<SessionWire>('/api/v1/sessions', {
+      metadata: { cwd: home as string },
+    });
+    const id = created.body.data.id;
+    const session = getLiveSessionById((server as RunningServer).core.accessor, id);
+    if (session === undefined) throw new Error('expected live session');
+    await session.accessor
+      .get(IAgentLifecycleService)
+      .create({ agentId: MAIN_AGENT_ID });
+    const agent = session.accessor.get(IAgentLifecycleService).handleOf(MAIN_AGENT_ID)!;
+    const submitManual = vi
+      .spyOn(agent.accessor.get(IAgentFullCompactionService), 'submitManual')
+      .mockReturnValue({ promptId: 'prompt-handoff', acceptedAs: 'compact' });
+
+    try {
+      const response = await postJson<null>(`/api/v1/sessions/${id}:compact`, {
+        instruction: 'keep the plan',
+        withHandoff: true,
+      });
+      expect(response.body.code).toBe(0);
+      expect(submitManual).toHaveBeenCalledWith({
+        instruction: 'keep the plan',
+        withHandoff: true,
+      });
     } finally {
       submitManual.mockRestore();
     }

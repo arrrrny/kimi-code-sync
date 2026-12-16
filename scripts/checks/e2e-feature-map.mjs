@@ -58,7 +58,7 @@ const KAP_OPERATION = /^(GET|HEAD|POST|PUT|PATCH|DELETE) (\S+): operation$/;
 const KAP_WS_MESSAGE = /^ws client message ([a-z_]+): /;
 const PLAYWRIGHT_PROJECT = /\{\s*name: '([\w-]+)'.*\bsurface: '(\w+)'/;
 const FLAG_REGISTRATION = /\bregisterFlagDefinition\(\s*([A-Za-z_$][\w$]*)\s*\)/g;
-const FLAG_ID_CONSTANT = /\bexport const ([A-Z][A-Z0-9_]*) = '([a-z0-9_]+)'/g;
+const FLAG_ID_CONSTANT = /\bexport const ([A-Z][A-Z0-9_]*) = '([a-z0-9_-]+)'/g;
 const FEATURE_ID = /^(?:[A-Z]\d{2,3}|\d{2,3})$/;
 const EVIDENCE_KINDS = ['tool', 'verb', 'setup', 'lane', 'request'];
 const EVERY_SCENARIO = { lane: 'main', request: 'finished' };
@@ -308,7 +308,7 @@ function flagEntries(files, readText, problems) {
 
 function flagId(text, name, constants) {
   const body = new RegExp(`\\bconst ${name}\\b[^=]*=\\s*\\{([\\s\\S]*?)\\n\\};`).exec(text)?.[1];
-  const id = body === undefined ? null : /\bid:\s*(?:'([a-z0-9_]+)'|([A-Z][A-Z0-9_]*))/.exec(body);
+  const id = body === undefined ? null : /\bid:\s*(?:'([a-z0-9_-]+)'|([A-Z][A-Z0-9_]*))/.exec(body);
   if (id === null) return undefined;
   return id[1] ?? constants.get(id[2]);
 }

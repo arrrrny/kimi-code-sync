@@ -4,6 +4,8 @@ import { PromptSubmitHookSlot } from '#/agent/loop/promptSubmitHooks';
 import { createLoopHookRegistry } from '@moonshot-ai/core/hook/loop/registry';
 import { runStepStarting } from '@moonshot-ai/core/hook/loop/run';
 import type { LoopHooks } from '@moonshot-ai/core/loop/contract/hook';
+import type { FullLoopLlmRequester } from '@moonshot-ai/core/loop/request';
+import { createRequester } from '@moonshot-ai/core/llm/requester';
 import { createPolicyRegistry } from '@moonshot-ai/core/llm/policy/registry';
 import { ToolExecutor } from '@moonshot-ai/core/tool/tool-executor';
 import type { Message, UserMessage } from '@moonshot-ai/core/llm/message';
@@ -90,6 +92,7 @@ export class StubEffectiveProfileReader {
   data() { return { modelCapabilities: UNKNOWN_CAPABILITY, thinkingLevel: 'off', systemPrompt: '' }; }
   getEffectiveThinkingLevel() { return 'off' as const; }
   resolveModelContext(): never { throw new Error('model is not configured'); }
+  resolveModelContextFor(): never { throw new Error('model is not configured'); }
   resolveRequestParams() { return {}; }
   getModelCapabilities(): ModelCapability { return UNKNOWN_CAPABILITY; }
   getModelProviderType() { return undefined; }
@@ -105,6 +108,10 @@ export class StubEffectiveProfileReader {
   republishStatus(): void {}
   addActiveTool(): void {}
   removeActiveTool(): void {}
+}
+
+export function stubLoopRequester(): FullLoopLlmRequester {
+  return createRequester() as FullLoopLlmRequester;
 }
 
 export function stubLoopWithHooks(options: StubLoopOptions = {}): StubLoop {
@@ -127,9 +134,11 @@ export function stubLoopWithHooks(options: StubLoopOptions = {}): StubLoop {
   };
   const hasPending = () => pending.length > 0;
   const messages: ContextMessage[] = [];
+  const requester = stubLoopRequester();
   const stub: StubLoop = {
     _serviceBrand: undefined, hooks, launches, cancels, startTurn, batchStartingHooks,
-    requester: {} as IAgentLoopService['requester'],
+    requester,
+    requesterForModel: () => requester,
     resolveMaxOutputTokens: () => undefined,
     addLoopHook(registration) {
       const id = loopHooks.addLoopHook(registration);
@@ -174,6 +183,7 @@ export function stubLoopWithHooks(options: StubLoopOptions = {}): StubLoop {
     data: () => ({ modelCapabilities: UNKNOWN_CAPABILITY, thinkingLevel: 'off', systemPrompt: '' }),
     getEffectiveThinkingLevel: () => 'off',
     resolveModelContext: () => { throw new Error('model is not configured'); },
+    resolveModelContextFor: () => { throw new Error('model is not configured'); },
     resolveRequestParams: () => ({}),
     getModelCapabilities: () => UNKNOWN_CAPABILITY,
     getModelProviderType: () => undefined,
@@ -300,6 +310,7 @@ export function stubLoopWithHooks(options: StubLoopOptions = {}): StubLoop {
       return new Promise<never>(() => {});
     }) as StubLoop['waitPrompt'],
     cancel(target, reason) { cancels.push({ turnId: target?.turnId, reason }); if (target?.promptId !== undefined) return true; if (active === undefined || (target?.turnId !== undefined && active.id !== target.turnId)) return false; active.cancel(reason); return true; },
+    cancelFromUser(turnId) { stub.cancel(turnId === undefined ? undefined : { turnId }); },
     detachTool: () => {},
     suppressTaskNotifications: () => {},
     abortTool: () => {},
