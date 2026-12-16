@@ -186,8 +186,6 @@ export class MessageQueueManagerComponent extends Container implements Focusable
       text = `$ ${singleLine}`;
     } else if (message.mode === 'model-switch') {
       text = `[switch to ${message.alias} thinking ${message.thinking}]`;
-    } else if (message.mode === 'compact') {
-      text = `[compact] ${singleLine}`;
     } else {
       text = singleLine;
     }

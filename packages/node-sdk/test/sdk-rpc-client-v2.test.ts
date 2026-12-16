@@ -87,6 +87,7 @@ import { RemoteEnvironmentProviderFactory } from '@moonshot-ai/agent-core-v2/rem
 
 import { McpOAuthService as McpOAuthServiceV2 } from '@moonshot-ai/agent-core-v2/mcpCore/oauth/service';
 import { TowerStore } from '@moonshot-ai/agent-core-v2/features/tower/protocol/store';
+import { prepareNativeTool, runNativeTool } from '../../agent-core-v2/test/tools/fixtures/execute-tool';
 
 import { TEST_IDENTITY } from './test-identity';
 import {
@@ -1325,7 +1326,7 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
       const submitSpy = vi.spyOn(main.accessor.get(IAgentLoopService), 'submit');
       const steerSpy = vi.spyOn(main.accessor.get(IAgentLoopService), 'notifyClient');
       const skillsSpy = vi.spyOn(main.accessor.get(IAgentSkillService), 'promptWithSkills');
-      const beginSpy = vi.spyOn(main.accessor.get(IAgentFullCompactionService), 'begin');
+      const submitManualSpy = vi.spyOn(main.accessor.get(IAgentFullCompactionService), 'submitManual');
       const undoSpy = vi.spyOn(main.accessor.get(IAgentConversationUndoService), 'undo');
       const activateSpy = vi.spyOn(main.accessor.get(IAgentPluginCommandService), 'activate');
 
@@ -1373,7 +1374,7 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
         {
           name: 'compact',
           rejectWith: (error) =>
-            beginSpy.mockImplementationOnce(() => {
+            submitManualSpy.mockImplementationOnce(() => {
               throw error;
             }),
           call: () => client.compact({ sessionId: 'ses_lock' }),
@@ -1444,22 +1445,22 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
       expect(handler.mock.calls[0]?.[0]).toMatchObject({ id: 'ses_stale' });
       expect(getLiveSessionById(client.engineAccessor, 'ses_stale')).not.toBe(before);
 
-      const begin = vi
-        .spyOn((await mainOf()).accessor.get(IAgentFullCompactionService), 'begin')
+      const submitManual = vi
+        .spyOn((await mainOf()).accessor.get(IAgentFullCompactionService), 'submitManual')
         .mockImplementationOnce(() => {
           throw stale();
         });
       await expect(client.compact({ sessionId: 'ses_stale' })).rejects.toMatchObject({
         code: 'compaction.unable',
       });
-      expect(begin).toHaveBeenCalledTimes(1);
+      expect(submitManual).toHaveBeenCalledTimes(1);
       expect(handler).toHaveBeenCalledTimes(2);
     } finally {
       await client.close();
     }
   });
 
-  it('forwards withHandoff to begin() when compact is called with the handoff flag', async () => {
+  it('forwards withHandoff to submitManual() when compact is called with the handoff flag', async () => {
     const homeDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-'));
     const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-work-'));
     tempDirs.push(homeDir, workDir);
@@ -1470,13 +1471,13 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
       const main = getLiveSessionById(client.engineAccessor, 'ses_handoff')!
         .accessor.get(IAgentLifecycleService)
         .handleOf('main')!;
-      const begin = vi
-        .spyOn(main.accessor.get(IAgentFullCompactionService), 'begin')
-        .mockReturnValue(true);
+      const submitManual = vi
+        .spyOn(main.accessor.get(IAgentFullCompactionService), 'submitManual')
+        .mockReturnValue({ promptId: 'prompt-handoff', acceptedAs: 'compact' });
 
       await client.compact({ sessionId: 'ses_handoff', withHandoff: true });
 
-      expect(begin).toHaveBeenCalledWith({ source: 'manual', instruction: undefined, withHandoff: true });
+      expect(submitManual).toHaveBeenCalledWith({ instruction: undefined, withHandoff: true });
     } finally {
       await client.close();
     }
@@ -2608,6 +2609,43 @@ auto_session_title = true
     }
   });
 
+  it('streams suggestFiles previews and finals across additionalDirs and honors abort', async () => {
+    const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-suggest-stream-'));
+    const extraDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-suggest-extra-'));
+    tempDirs.push(workDir, extraDir);
+    await mkdir(join(workDir, 'src'), { recursive: true });
+    await mkdir(join(extraDir, 'lib'), { recursive: true });
+    await writeFile(join(workDir, 'src', 'app.ts'), 'app');
+    await writeFile(join(extraDir, 'lib', 'app-extra.ts'), 'extra');
+    const harness = createKimiHarness({ identity: TEST_IDENTITY });
+    try {
+      const phases: string[] = [];
+      let finalPaths: string[] = [];
+      for await (const event of harness.suggestFilesStream(workDir, {
+        query: 'app',
+        limit: 20,
+        followGitignore: false,
+        additionalDirs: [join('..', basename(extraDir))],
+      })) {
+        phases.push(event.phase);
+        if (event.phase === 'final') finalPaths = event.items.map((item) => item.path);
+      }
+      expect(phases.at(-1)).toBe('final');
+      expect(finalPaths).toContain('src/app.ts');
+      expect(finalPaths.some((path) => path.endsWith('/lib/app-extra.ts'))).toBe(true);
+
+      const controller = new AbortController();
+      controller.abort();
+      const aborted: string[] = [];
+      for await (const event of harness.suggestFilesStream(workDir, { query: 'app', signal: controller.signal })) {
+        aborted.push(event.phase);
+      }
+      expect(aborted).toEqual([]);
+    } finally {
+      await harness.close();
+    }
+  });
+
   it('serves suggestFiles from a live remote session working directory', async () => {
     const workDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-work-'));
     const remoteDir = await mkdtemp(join(tmpdir(), 'kimi-sdk-v2-remote-'));
@@ -3160,8 +3198,8 @@ auto_session_title = true
           const agent = lifecycle.handleOf(id)!;
           await agent.accessor.get(IAgentToolActivationService).activate();
           const offered = agent.accessor
-            .get(IAgentToolRegistryService)
-            .list()
+            .get(IAgentToolActivationService)
+            .activeToolDescriptions()
             .some((tool) => tool.name === 'NotifyUser');
           expect(offered).toBe(enabled && panel);
           if (profile === 'agent') {
@@ -3174,11 +3212,14 @@ auto_session_title = true
           const prompt = agent.accessor.get(IAgentLoopService).getSystemPrompt();
           expect(prompt.includes('When `NotifyUser` is available')).toBe(enabled && panel);
           if (offered) {
-            expect(
-              agent.accessor
-                .get(INotifyUserTool)
-                .resolveExecution({ title: 'Checking', message: 'Checking this subtask.' }),
-            ).toMatchObject({ accesses: [], approvalRule: 'NotifyUser' });
+            await expect(
+              prepareNativeTool(agent.accessor.get(INotifyUserTool), {
+                title: 'Checking',
+                message: 'Checking this subtask.',
+              }),
+            ).resolves.toMatchObject({
+              prepared: { accesses: [], approvalRule: 'NotifyUser' },
+            });
           }
         }
         const main = lifecycle.handleOf('main')!;
@@ -3187,7 +3228,9 @@ auto_session_title = true
         expect(
           lifecycle.handleOf(fork.agentId)!.accessor.get(IAgentLoopService).getSystemPrompt(),
         ).toBe(originalPrompt);
-        const originalTools = structuredClone(main.accessor.get(IAgentToolRegistryService).list());
+        const originalTools = structuredClone(
+          main.accessor.get(IAgentToolActivationService).activeToolDescriptions(),
+        );
         for (const [index, nextEnabled] of [!enabled, enabled, !enabled].entries()) {
           await client.setConfig({ experimental: { cli: { notify_user: nextEnabled } } });
           let current = getLiveSessionById(client.engineAccessor, 'ses_notify')!;
@@ -3195,15 +3238,14 @@ auto_session_title = true
           expect(currentMain.accessor.get(IAgentLoopService).getSystemPrompt()).toBe(
             originalPrompt,
           );
-          expect(currentMain.accessor.get(IAgentToolRegistryService).list()).toEqual(originalTools);
+          expect(currentMain.accessor.get(IAgentToolActivationService).activeToolDescriptions()).toEqual(
+            originalTools,
+          );
           if (enabled && panel) {
-            const execution = currentMain.accessor
-              .get(INotifyUserTool)
-              .resolveExecution({ title: 'Working', message: 'Still working.' });
-            if (!('execute' in execution)) throw new Error('Expected executable notification');
-            expect(
-              await execution.execute({ signal: new AbortController().signal } as never),
-            ).toEqual({
+            const result = await runNativeTool(currentMain.accessor.get(INotifyUserTool), {
+              args: { title: 'Working', message: 'Still working.' },
+            });
+            expect(result).toMatchObject({
               isError: false,
               output: nextEnabled
                 ? 'Update shown to the user.'
@@ -3219,8 +3261,8 @@ auto_session_title = true
             .handleOf(`late-worker-${index}`)!;
           expect(
             child.accessor
-              .get(IAgentToolRegistryService)
-              .list()
+              .get(IAgentToolActivationService)
+              .activeToolDescriptions()
               .some((tool) => tool.name === 'NotifyUser'),
           ).toBe(enabled && panel);
           expect(
@@ -3232,7 +3274,9 @@ auto_session_title = true
           await client.reloadSession({ sessionId: 'ses_notify' });
           current = getLiveSessionById(client.engineAccessor, 'ses_notify')!;
           currentMain = current.accessor.get(IAgentLifecycleService).handleOf('main')!;
-          expect(currentMain.accessor.get(IAgentToolRegistryService).list()).toEqual(originalTools);
+          expect(currentMain.accessor.get(IAgentToolActivationService).activeToolDescriptions()).toEqual(
+            originalTools,
+          );
           expect(currentMain.accessor.get(IAgentLoopService).getSystemPrompt()).toBe(
             originalPrompt,
           );
@@ -3245,8 +3289,8 @@ auto_session_title = true
           .handleOf('main')!;
         expect(
           fresh.accessor
-            .get(IAgentToolRegistryService)
-            .list()
+            .get(IAgentToolActivationService)
+            .activeToolDescriptions()
             .some((tool) => tool.name === 'NotifyUser'),
         ).toBe(!enabled && panel);
         expect(
@@ -3260,7 +3304,7 @@ auto_session_title = true
             'NotifyUser',
           );
           expect(
-            JSON.stringify(fresh.accessor.get(IAgentToolRegistryService).list()),
+            JSON.stringify(fresh.accessor.get(IAgentToolActivationService).activeToolDescriptions()),
           ).not.toContain('NotifyUser');
         }
         await client.setConfig({ experimental: { cli: { notify_user: !enabled } } });
@@ -3273,7 +3317,9 @@ auto_session_title = true
           .accessor.get(IAgentLifecycleService)
           .handleOf('main')!;
         expect(migrated.accessor.get(IAgentLoopService).getSystemPrompt()).toBe(originalPrompt);
-        expect(migrated.accessor.get(IAgentToolRegistryService).list()).toEqual(originalTools);
+        expect(migrated.accessor.get(IAgentToolActivationService).activeToolDescriptions()).toEqual(
+          originalTools,
+        );
       } finally {
         await client.close();
       }
@@ -3314,8 +3360,8 @@ auto_session_title = true
       await main.accessor.get(IAgentToolActivationService).activate();
       expect(
         main.accessor
-          .get(IAgentToolRegistryService)
-          .list()
+          .get(IAgentToolActivationService)
+          .activeToolDescriptions()
           .some((tool) => tool.name === 'NotifyUser'),
       ).toBe(true);
     } finally {
@@ -3338,8 +3384,8 @@ auto_session_title = true
       await main.accessor.get(IAgentToolActivationService).activate();
       expect(
         main.accessor
-          .get(IAgentToolRegistryService)
-          .list()
+          .get(IAgentToolActivationService)
+          .activeToolDescriptions()
           .some((tool) => tool.name === 'NotifyUser'),
       ).toBe(false);
     } finally {

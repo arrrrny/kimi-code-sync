@@ -22,6 +22,7 @@ import type {
   CapabilityInstallOptions,
   CapabilityStatus,
   CompactOptions,
+  CompactResult,
   CreateGoalInput,
   EditGoalObjectiveInput,
   GetCronTasksResult,
@@ -42,6 +43,7 @@ import type {
   ReloadSummary,
   ResumedSessionState,
   ResumedSessionSummary,
+  ResumeGoalInput,
   SessionPlan,
   SessionStatus,
   SessionSummary,
@@ -499,12 +501,13 @@ export class Session {
     await this.rpc.clearPlan({ sessionId: this.id });
   }
 
-  async compact(options: CompactOptions = {}): Promise<void> {
+  async compact(options: CompactOptions = {}): Promise<CompactResult> {
     this.ensureOpen();
     const instruction = normalizeOptionalString(options.instruction);
-    await this.rpc.compact({
+    return this.rpc.compact({
       sessionId: this.id,
       ...(instruction !== undefined ? { instruction } : {}),
+      ...(options.promptId !== undefined ? { promptId: options.promptId } : {}),
       withHandoff: options.withHandoff,
     });
   }
@@ -717,9 +720,9 @@ export class Session {
     return this.rpc.pauseGoal({ sessionId: this.id });
   }
 
-  async resumeGoal(): Promise<GoalSnapshot> {
+  async resumeGoal(input: ResumeGoalInput = {}): Promise<GoalSnapshot> {
     this.ensureOpen();
-    return this.rpc.resumeGoal({ sessionId: this.id });
+    return this.rpc.resumeGoal({ sessionId: this.id, ...input });
   }
 
   async cancelGoal(): Promise<GoalSnapshot> {

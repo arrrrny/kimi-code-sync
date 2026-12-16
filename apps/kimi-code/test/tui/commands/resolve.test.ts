@@ -309,22 +309,19 @@ describe('resolveSlashCommandInput', () => {
     });
   });
 
-  it('queues compact and compact-with-handoff while streaming', () => {
+  it('keeps compact and compact-with-handoff runnable while streaming', () => {
     expect(resolve('/compact', { isStreaming: true })).toMatchObject({
       kind: 'builtin',
       name: 'compact',
-      enqueue: true,
     });
     expect(resolve('/compact-with-handoff', { isStreaming: true })).toMatchObject({
       kind: 'builtin',
       name: 'compact-with-handoff',
-      enqueue: true,
     });
     expect(resolve('/compact-with-handoff keep the gotchas', { isStreaming: true })).toMatchObject({
       kind: 'builtin',
       name: 'compact-with-handoff',
       args: 'keep the gotchas',
-      enqueue: true,
     });
   });
 
@@ -650,8 +647,8 @@ describe('goal command resolution', () => {
     });
   });
 
-  it('does not block status/pause/cancel/bare goal while streaming', () => {
-    for (const sub of ['status', 'pause', 'cancel']) {
+  it('does not block status/pause/resume/cancel/bare goal while streaming', () => {
+    for (const sub of ['status', 'pause', 'resume', 'cancel']) {
       expect(resolve(`/goal ${sub}`, { isStreaming: true })).toMatchObject({
         kind: 'builtin',
         name: 'goal',

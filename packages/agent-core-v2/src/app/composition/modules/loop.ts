@@ -6,6 +6,7 @@ import { AgentHandoffDocumentService, IAgentHandoffDocumentService } from '#/age
 import { IAgentLoopService } from '#/agent/loop/loop';
 import { AgentLoopService } from '#/agent/loop/loopService';
 import { IAgentTaskService } from '#/agent/task/task';
+import { AgentTaskLifecycleBridge, IAgentTaskLifecycleBridge } from '#/agent/task/taskLifecycle';
 import { AgentTaskOutputService, IAgentTaskOutputService } from '#/agent/task/taskOutput';
 import { AgentTaskHistoryService, AgentTaskRequestService, IAgentTaskHistoryService } from '#/agent/task/taskService';
 import { IAgentConversationUndoService } from '#/agent/undo/undo';
@@ -23,6 +24,7 @@ export function loopModule(): CompositionModule {
       add(IAgentConversationUndoParticipantRegistry, AgentConversationUndoParticipantRegistry, ScopeActivation.OnScopeCreated, 'conversationUndoParticipants');
       add(IAgentTaskHistoryService, AgentTaskHistoryService, ScopeActivation.OnScopeCreated, 'taskHistory');
       add(IAgentTaskService, AgentTaskRequestService, ScopeActivation.OnScopeCreated, 'taskRequests');
+      add(IAgentTaskLifecycleBridge, AgentTaskLifecycleBridge, ScopeActivation.OnScopeCreated, 'taskLifecycle');
       add(IAgentLoopService, AgentLoopService, ScopeActivation.OnScopeCreated, 'loop');
       add(IAgentConversationUndoService, AgentConversationUndoService, ScopeActivation.OnScopeCreated, 'undo');
       add(IAgentFullCompactionService, AgentFullCompactionService, ScopeActivation.OnScopeCreated, 'fullCompaction');

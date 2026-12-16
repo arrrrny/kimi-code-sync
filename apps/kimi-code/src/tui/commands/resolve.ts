@@ -23,7 +23,6 @@ export type SlashCommandIntent =
       readonly command: BuiltinSlashCommand;
       readonly name: BuiltinSlashCommandName;
       readonly args: string;
-      readonly enqueue?: boolean;
     }
   | {
       readonly kind: 'skill';
@@ -81,7 +80,6 @@ export function resolveSlashCommandInput(options: ResolveSlashCommandInput): Sla
           command,
           name: command.name,
           args: parsed.args,
-          enqueue: true,
         };
       }
       return {

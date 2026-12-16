@@ -195,12 +195,19 @@ export async function handleCompactCommand(
   }
   const customInstruction = args.trim() || undefined;
   try {
-    await session.compact({
+    const result = await session.compact({
       instruction: customInstruction,
       withHandoff: options.withHandoff ? true : undefined,
     });
+    if (result.acceptedAs === 'queue') {
+      host.showNotice('Scheduled /compact after current turn.');
+    }
   } catch (error) {
     const message = formatErrorMessage(error);
+    if (host.state.appState.streamingPhase !== 'idle') {
+      host.showError(message);
+      return;
+    }
     host.setAppState({ isCompacting: false });
     host.failSessionRequest(message);
   }

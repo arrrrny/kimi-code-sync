@@ -24,10 +24,6 @@ function bash(text: string): QueuedMessage {
   return { text, mode: 'bash' };
 }
 
-function compact(text: string): QueuedMessage {
-  return { text, mode: 'compact' };
-}
-
 function text(component: MessageQueueManagerComponent | MessageQueueEditDialogComponent, width = 100) {
   return component.render(width).map(strip).join('\n');
 }
@@ -187,31 +183,6 @@ describe('MessageQueueManagerComponent', () => {
 
     const out = text(manager);
     expect(out).toContain('$ echo hello');
-  });
-
-  it('system messages (compact) show (auto) label and cannot be edited', async () => {
-    const onAction = vi.fn();
-    const manager = new MessageQueueManagerComponent({
-      messages: [compact('auto compaction')],
-      onAction,
-      onCancel: vi.fn(),
-    });
-
-    manager.handleInput('e');
-    expect(onAction).not.toHaveBeenCalled();
-    expect(text(manager)).toContain('(auto)');
-  });
-
-  it('system messages cannot be deleted', async () => {
-    const onAction = vi.fn();
-    const manager = new MessageQueueManagerComponent({
-      messages: [compact('auto compaction')],
-      onAction,
-      onCancel: vi.fn(),
-    });
-
-    manager.handleInput('d');
-    expect(onAction).not.toHaveBeenCalled();
   });
 
   it('renders within narrow terminal widths', () => {

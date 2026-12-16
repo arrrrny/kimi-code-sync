@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { IConfigService } from '#/app/config/config';
 import { SUBSCRIPTION_SECTION } from '#/app/subscription/configSection';
 import { IWebSearchProviderService } from '#/features/web/app/webSearch/webSearch';
-import type { RunnableToolExecution } from '#/tool/toolContract';
 import type { WebSearchProvider } from '#/features/web/tools/web-search/web-search';
 import { WebSearchTool } from '#/features/web/tools/web-search/webSearchTool';
 import type { IAgentLoopService } from '#/agent/loop/loop';
+
+import { executeTool, toolResultText } from '../../../tools/fixtures/execute-tool';
 
 function makeProvider(
   search: WebSearchProvider['search'],
@@ -33,8 +34,13 @@ function makeLoop(): IAgentLoopService {
   } as unknown as IAgentLoopService;
 }
 
-function ctx(): { turnId: number; toolCallId: string; signal: AbortSignal } {
-  return { turnId: 1, toolCallId: 't1', signal: new AbortController().signal };
+function run(tool: WebSearchTool) {
+  return executeTool(tool, {
+    args: { query: 'q' },
+    toolCallId: 't1',
+    turnId: 1,
+    signal: new AbortController().signal,
+  });
 }
 
 const DISABLED_MESSAGE = 'Web search is disabled by configuration.';
@@ -44,10 +50,10 @@ describe('WebSearchTool', () => {
     const search = vi.fn(async () => []) as unknown as WebSearchProvider['search'];
     const tool = new WebSearchTool(makeProvider(search), makeConfig({ web_search: false }), makeLoop());
 
-    const result = await (tool.resolveExecution({ query: 'q' }) as RunnableToolExecution).execute(ctx());
+    const result = await run(tool);
 
-    expect(result.isError).toBe(true);
-    expect(result.output).toBe(DISABLED_MESSAGE);
+    expect(result.outcome.type).toBe('failed');
+    expect(toolResultText(result)).toBe(DISABLED_MESSAGE);
     expect(search).not.toHaveBeenCalled();
   });
 
@@ -60,10 +66,10 @@ describe('WebSearchTool', () => {
     } as unknown as IWebSearchProviderService;
     const tool = new WebSearchTool(availableProvider, makeConfig({ web_search: false }), makeLoop());
 
-    const result = await (tool.resolveExecution({ query: 'q' }) as RunnableToolExecution).execute(ctx());
+    const result = await run(tool);
 
-    expect(result.isError).toBe(true);
-    expect(result.output).toBe(DISABLED_MESSAGE);
+    expect(result.outcome.type).toBe('failed');
+    expect(toolResultText(result)).toBe(DISABLED_MESSAGE);
     expect(search).not.toHaveBeenCalled();
   });
 
@@ -73,10 +79,10 @@ describe('WebSearchTool', () => {
     ]) as unknown as WebSearchProvider['search'];
     const tool = new WebSearchTool(makeProvider(search), makeConfig(undefined), makeLoop());
 
-    const result = await (tool.resolveExecution({ query: 'q' }) as RunnableToolExecution).execute(ctx());
+    const result = await run(tool);
 
-    expect(result.isError).toBe(false);
-    expect(result.output).toContain('https://example.com');
+    expect(result.outcome.type).toBe('success');
+    expect(toolResultText(result)).toContain('https://example.com');
     expect(search).toHaveBeenCalledTimes(1);
   });
 });
