@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { isoDateTimeSchema } from './primitives';
-import type { CompactionResult } from '@moonshot-ai/agent-core-v2/agent/fullCompaction/types';
+import type { CompactionResult } from '@moonshot-ai/agent-core-v2/features/compaction/types';
 
 import { capabilityInstallProgressSchema } from './rest-capability';
 import { configResponseSchema } from './rest-config';

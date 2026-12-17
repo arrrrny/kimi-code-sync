@@ -5,6 +5,7 @@ import type { TestHome } from '@moonshot-ai/testkit/fixtures';
 import type { FakeModel, TodoItem } from '@moonshot-ai/testkit/model';
 
 import type { Recording } from './replay';
+import type { ShutdownResult } from './desktop-shutdown';
 
 export const SURFACES = ['tui', 'acp', 'desktop', 'web'] as const;
 
@@ -687,7 +688,7 @@ interface VerbSignatures {
   compact(): Promise<void>;
   resize(size: WindowSize): Promise<void>;
   reloadPage(): Promise<void>;
-  expectTranscript(text: string): Promise<void>;
+  expectTranscript(text: string, expectedCount?: 0 | 1): Promise<void>;
   exit(): Promise<void>;
   expectTerminalRestored(): Promise<void>;
   openSession(title: string): Promise<void>;
@@ -772,6 +773,17 @@ export interface SecondClientDriver extends SecondClient {
 
 export type Diagnostic = { readonly name: string; readonly body: string } | { readonly name: string; readonly path: string };
 
+export class UnexpectedTranscriptText extends Error {
+  readonly text: string;
+  readonly count: number;
+
+  constructor(text: string, count: number, details: string) {
+    super(`expectTranscript() expected no occurrences of ${JSON.stringify(text)}, found ${count}.\n${details}`);
+    this.text = text;
+    this.count = count;
+  }
+}
+
 export class StartupFailure extends Error {
   readonly diagnostics: readonly Diagnostic[];
   readonly recordings: readonly Recording[];
@@ -812,6 +824,7 @@ export interface SurfaceControls {
   frame(): Promise<Frame>;
   close(): Promise<void>;
   quitDuringTurn(): Promise<void>;
+  finishShutdown?(): Promise<ShutdownResult | undefined>;
   kill(): Promise<void>;
   processId(): number | undefined;
   networkViolations(): Promise<readonly string[]>;

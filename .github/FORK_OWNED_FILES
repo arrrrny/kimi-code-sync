@@ -46,10 +46,10 @@ apps/kimi-code/test/tui/commands/model-favorites.test.ts                :: rotat
 
 # --- compaction-model display (compactionModel overlay) ---
 packages/agent-core-v2/src/features/providerCatalog/config/compactionModelOverlay.ts   :: compactionModel
-packages/agent-core-v2/src/agent/fullCompaction/fullCompactionService.ts :: compactionModel
+packages/agent-core-v2/src/features/compaction/fullCompactionService.ts :: compactionModel
 # compaction.started model/model_display fields — relocated from the deleted
 # packages/protocol/src/events.ts into agent-core-v2 in sync 2026-09-09.
-packages/agent-core-v2/src/agent/fullCompaction/compactionOps.ts        :: model_display
+packages/agent-core-v2/src/features/compaction/compactionOps.ts        :: model_display
 
 # --- substitute-model on rate limit ---
 # Upstream's 2026-11 restructure split the cascade out of loop/requester.ts
@@ -78,8 +78,8 @@ scripts/check-no-comments.mjs                                           :: check
 package.json                                                            :: http-proxy-agent
 
 # --- squeeze-model fork modules (refactor: isolated from upstream hotspots) ---
-packages/agent-core-v2/src/agent/fullCompaction/squeezeForkOps.ts       :: SqueezeModelDecided
-packages/agent-core-v2/src/agent/fullCompaction/squeezeCascade.ts       :: resolveSqueezeModelAliasWithCascade
+packages/agent-core-v2/src/features/compaction/squeezeForkOps.ts       :: SqueezeModelDecided
+packages/agent-core-v2/src/features/compaction/squeezeCascade.ts       :: resolveSqueezeModelAliasWithCascade
 packages/agent-core-v2/src/app/telemetry/forkEvents.ts                  :: forkTelemetryEventDefinitions
 # --- x-opencode-session header in agent-core-v2 (OpenCode Go session affinity) ---
 # Ported from packages/agent-core-v2/src/kosong/* to requester/bases/* in sync 2026-09-07,
@@ -141,15 +141,15 @@ packages/agent-core-v2/test/agent/loop/loop.test.ts                    :: rotate
 packages/agent-core-v2/src/human/test/credentials/keyRotationRecovery.test.ts :: keyRotationRecovery
 
 # --- auto-compact handoff document (spec 832) ---
-packages/agent-core-v2/src/agent/fullCompaction/flag.ts                                :: compaction-handoff
-packages/agent-core-v2/src/agent/fullCompaction/fullCompactionService.ts               :: full_compaction_handoff
-packages/agent-core-v2/src/agent/fullCompaction/handoffDocument.ts                     :: AgentHandoffDocumentService
-packages/agent-core-v2/src/agent/fullCompaction/handoffInstruction.ts                  :: resume_from_block
-packages/agent-core-v2/src/agent/fullCompaction/handoff-instruction.md                 :: Files and Artifacts Touched
+packages/agent-core-v2/src/features/compaction/flag.ts                                :: compaction-handoff
+packages/agent-core-v2/src/features/compaction/fullCompactionService.ts               :: full_compaction_handoff
+packages/agent-core-v2/src/features/compaction/handoffDocument.ts                     :: AgentHandoffDocumentService
+packages/agent-core-v2/src/features/compaction/handoffInstruction.ts                  :: resume_from_block
+packages/agent-core-v2/src/features/compaction/handoff-instruction.md                 :: Files and Artifacts Touched
 packages/agent-core-v2/src/app/telemetry/events.ts                                     :: handoff_generated
 packages/agent-core-v2/src/agent/contextMemory/contextEvents.ts                        :: handoffPath
-packages/agent-core-v2/test/agent/fullCompaction/handoffDocument.test.ts               :: AgentHandoffDocumentService
-packages/agent-core-v2/src/agent/fullCompaction/types.ts                              :: handoffPath
+packages/agent-core-v2/test/features/compaction/handoffDocument.test.ts               :: AgentHandoffDocumentService
+packages/agent-core-v2/src/features/compaction/types.ts                              :: handoffPath
 packages/klient/src/contract/agent/events.ts                                           :: handoffPath
 apps/kimi-code/src/tui/components/dialogs/compaction.ts                                :: Handoff saved:
 # /compact-with-handoff exposes the auto-only handoff step on demand (issue #161);
@@ -177,7 +177,7 @@ apps/kimi-code/src/tui/kimi-tui.ts                 :: rotateToNextFavoriteModel
 apps/kimi-code/src/tui/commands/registry.ts         :: Show or set the per-session auto-compaction token budget
 apps/kimi-code/test/tui/commands/resolve.test.ts    :: keeps the compaction-threshold commands usable while streaming and compacting
 apps/kimi-code/test/tui/kimi-tui-message-flow.test.ts :: applies /compact-threshold-k while a turn is streaming
-packages/agent-core-v2/test/agent/fullCompaction/fullCompaction.test.ts :: drops the observed provider context window when the compaction threshold changes
+packages/agent-core-v2/test/features/compaction/fullCompaction.test.ts :: drops the observed provider context window when the compaction threshold changes
 
 # --- /update-all-session-models bulk model switch (PR #2, fixes #146/#114) ---
 apps/kimi-code/src/tui/commands/registry.ts                       :: update-all-session-models

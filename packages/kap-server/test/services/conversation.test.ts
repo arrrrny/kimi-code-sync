@@ -16,8 +16,8 @@ import type { LoopRecordedEvent } from '@moonshot-ai/agent-core-v2/agent/context
 import { LlmToolsSnapshot } from '@moonshot-ai/agent-core-v2/agent/loop/llmRequestOps';
 import { TurnEnded, TurnPrompt } from '@moonshot-ai/agent-core-v2/agent/loop/turnOps';
 import { ConfigUpdate, ProfileBind } from '@moonshot-ai/agent-core-v2/agent/profile/profileOps';
-import { TaskStarted } from '@moonshot-ai/agent-core-v2/agent/task/taskOps';
-import type { AgentTaskInfo } from '@moonshot-ai/agent-core-v2/agent/task/types';
+import { TaskStarted } from '@moonshot-ai/agent-core-v2/features/task/agent/taskOps';
+import type { AgentTaskInfo } from '@moonshot-ai/agent-core-v2/features/task/agent/types';
 import { AgentStateService } from '@moonshot-ai/agent-core-v2/agent/state/agentStateService';
 import { ToolUpdated } from '@moonshot-ai/agent-core-v2/agent/toolExecutor/toolExecutorEvents';
 import { EventBusService } from '@moonshot-ai/agent-core-v2/app/event/eventBusService';
@@ -1490,7 +1490,7 @@ describe('conversation feed', () => {
 
     streamPart(h, { type: 'text', text: 'Affected: eu-west ' }, { block: 0 });
     streamPart(h, { type: 'function', id: 'call-retry', name: 'Bash', arguments: '{"command":', _streamIndex: 0 });
-    streamPart(h, { type: 'tool_call_part', index: 0, argumentsPart: '"ls"}' });
+    streamPart(h, { type: 'tool_call_part', index: 0, argumentsPart: '"ls"}', toolCallId: 'call-retry' });
 
     retryAttempt(h, { reason: 'backoff' });
 
@@ -1572,15 +1572,15 @@ describe('conversation feed', () => {
     h.dispatcher.dispose();
   });
 
-  it('scopes streamed tool call index mappings to their step and clears them on step and turn boundaries', async () => {
+  it('routes tool_call_part continuations by toolCallId and drops fragments without one', async () => {
     const h = feedHarness([]);
     await runningTurn(h);
 
     streamPart(h, { type: 'tool_call_part', index: 7, argumentsPart: 'orphan' });
     streamPart(h, { type: 'function', id: 'call-a', name: 'Bash', arguments: null, _streamIndex: 0 });
     streamPart(h, { type: 'function', id: 'call-b', name: 'Read', arguments: '{"path":', _streamIndex: 1 });
-    streamPart(h, { type: 'tool_call_part', index: 0, argumentsPart: '{"command":"ls"}' });
-    streamPart(h, { type: 'tool_call_part', index: 1, argumentsPart: '"a.ts"}' });
+    streamPart(h, { type: 'tool_call_part', index: 0, argumentsPart: '{"command":"ls"}', toolCallId: 'call-a' });
+    streamPart(h, { type: 'tool_call_part', index: 1, argumentsPart: '"a.ts"}', toolCallId: 'call-b' });
 
     expect(frameSummary(h.events)).toEqual([
       'item.started:call-a',
@@ -1654,7 +1654,7 @@ describe('conversation feed', () => {
 
     const display = { kind: 'command', command: 'ls' } as const;
     streamPart(h, { type: 'function', id: 'call-1', name: 'Bash', arguments: '{"command":', _streamIndex: 0 });
-    streamPart(h, { type: 'tool_call_part', index: 0, argumentsPart: '"ls"}' });
+    streamPart(h, { type: 'tool_call_part', index: 0, argumentsPart: '"ls"}', toolCallId: 'call-1' });
     await h.dispatcher.dispatch(new InteractionRequestEvent({
       agentId: 'main',
       id: 'i1',

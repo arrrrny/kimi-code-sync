@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as slowDisk } from 'node:timers/promises';
 import { inflateRawSync } from 'node:zlib';
 import { ISessionMediaStore } from '@moonshot-ai/agent-core-v2/agent/media/sessionMediaStore';
-import { mcpResultToToolResultData } from '@moonshot-ai/agent-core-v2/agent/mcp/output';
+import { mcpResultToToolResultData } from '@moonshot-ai/agent-core-v2/features/mcp/agent/output';
 import { renderToolResultForModel } from '@moonshot-ai/agent-core-v2/agent/contextMemory/toolResultRender';
 import { IReadTool, ReadInputSchema, type ReadInput } from '@moonshot-ai/agent-core-v2/agent/tools/os/read/read';
 import { ToolExecutor } from '@moonshot-ai/core/tool/tool-executor';
@@ -565,7 +565,7 @@ describe('server-v2 /api/v1/sessions', () => {
       { cwd: '/projects/b', metadata: { cwd: '/projects/a' } },
       'cwd (/projects/b) must equal metadata.cwd (/projects/a)',
     ],
-  ])('rejects create when %s disagrees with the other workspace root field (40001)', async (path, request, message) => {
+  ])('rejects create when %s disagrees with the other workspace root field in %j (40001)', async (path, request, message) => {
     const { body } = await postJson<null>('/api/v1/sessions', request);
     expect(body.code).toBe(40001);
     expect(body.details?.[0]).toEqual({ path, message });

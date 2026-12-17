@@ -1,5 +1,5 @@
 import type { AgentMeta } from '#/session/sessionMetadata/sessionMetadata';
-import type { SubagentModelSource } from '#/session/subagent/configSection';
+import type { SubagentModelSource } from '#/features/subagent/session/configSection';
 
 export function subagentLabels(
   parentAgentId: string,

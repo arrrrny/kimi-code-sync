@@ -11,7 +11,7 @@ import { InMemoryStorageService } from '#/persistence/backends/memory/inMemorySt
 import { IFileSystemStorageService } from '#/persistence/interface/storage';
 import { IAtomicTomlDocumentStore } from '#/persistence/interface/atomicDocumentStore';
 import { TomlAtomicDocumentStore } from '#/persistence/backends/node-fs/atomicDocumentStore';
-import { resolveAgentTaskConfig } from '#/agent/task/configSection';
+import { resolveAgentTaskConfig } from '#/features/task/agent/configSection';
 import { describe, expect, it } from 'vitest';
 
 describe('bash_task_timeout_s smoke (PR #44)', () => {

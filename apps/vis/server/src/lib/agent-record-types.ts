@@ -20,7 +20,7 @@ export type {
   ProcessTaskInfo as ProcessBackgroundTaskInfo,
   QuestionTaskInfo as QuestionBackgroundTaskInfo,
   SubagentTaskInfo as AgentBackgroundTaskInfo,
-} from '@moonshot-ai/agent-core-v2/agent/task/types';
+} from '@moonshot-ai/agent-core-v2/features/task/agent/types';
 
 import type {
   AgentTaskInfo as BackgroundTaskInfo,
@@ -90,7 +90,7 @@ import type { ChangeNotifierSnapshotEvent } from '@moonshot-ai/agent-core-v2/age
 import type { PermissionSetMode } from '@moonshot-ai/agent-core-v2/agent/permissionMode/permissionModeOps';
 import type { PermissionRecordApprovalResult } from '@moonshot-ai/agent-core-v2/agent/permissionRules/permissionRulesOps';
 import type { EnvironmentSetBinding } from '@moonshot-ai/agent-core-v2/agent/environmentBinding/environmentBindingOps';
-import type { SqueezeModelDecided } from '@moonshot-ai/agent-core-v2/agent/fullCompaction/squeezeForkOps';
+import type { SqueezeModelDecided } from '@moonshot-ai/agent-core-v2/features/compaction/squeezeForkOps';
 import type { SwarmModeEnter, SwarmModeExit } from '@moonshot-ai/agent-core-v2/features/swarm/swarmOps';
 import type { TowerModeEnter, TowerModeExit } from '@moonshot-ai/agent-core-v2/features/tower/towerOps';
 import type { ToolsUpdateStore } from '@moonshot-ai/agent-core-v2/features/todo/todoOps';

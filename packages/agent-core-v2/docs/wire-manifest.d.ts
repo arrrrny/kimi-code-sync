@@ -41,9 +41,9 @@
 //   file_history.checkpoint            fileHistory                                                src/features/fileHistory/fileHistoryOps.ts
 //   file_history.tracked               fileHistory                                                src/features/fileHistory/fileHistoryOps.ts
 //   forked                             (none)                                                     src/session/agentLifecycle/forked.ts
-//   full_compaction.begin              fullCompaction                                             src/agent/fullCompaction/compactionOps.ts
-//   full_compaction.cancel             fullCompaction                                             src/agent/fullCompaction/compactionOps.ts
-//   full_compaction.complete           fullCompaction                                             src/agent/fullCompaction/compactionOps.ts
+//   full_compaction.begin              fullCompaction                                             src/features/compaction/compactionOps.ts
+//   full_compaction.cancel             fullCompaction                                             src/features/compaction/compactionOps.ts
+//   full_compaction.complete           fullCompaction                                             src/features/compaction/compactionOps.ts
 //   goal.clear                         (none)                                                     src/features/goal/goalOps.ts
 //   goal.create                        (none)                                                     src/features/goal/goalOps.ts
 //   goal.update                        (none)                                                     src/features/goal/goalOps.ts
@@ -53,30 +53,30 @@
 //   interruptionReminder.requested     interruptionReminder                                       src/features/interruptionReminder/interruptionReminderOps.ts
 //   llm.request                        llm.requestTrace                                           src/agent/loop/llmRequestOps.ts
 //   llm.tools_snapshot                 llm.requestTrace                                           src/agent/loop/llmRequestOps.ts
-//   mcp.server_failed                  mcp.failures                                               src/agent/mcp/mcpFailureOps.ts
-//   mcp.server_failure_resolved        mcp.failures                                               src/agent/mcp/mcpFailureOps.ts
-//   mcp.tools_discovered               mcp.discovery                                              src/agent/mcp/mcpDiscoveryOps.ts
+//   mcp.server_failed                  mcp.failures                                               src/features/mcp/agent/mcpFailureOps.ts
+//   mcp.server_failure_resolved        mcp.failures                                               src/features/mcp/agent/mcpFailureOps.ts
+//   mcp.tools_discovered               mcp.discovery                                              src/features/mcp/agent/mcpDiscoveryOps.ts
 //   permission.record_approval_result  permissionRules                                            src/agent/permissionRules/permissionRulesOps.ts
 //   permission.set_mode                permissionMode, permissionMode.configured                  src/agent/permissionMode/permissionModeOps.ts
 //   plan_mode.cancel                   plan                                                       src/features/plan/planOps.ts
 //   plan_mode.enter                    plan                                                       src/features/plan/planOps.ts
 //   plan_mode.exit                     plan                                                       src/features/plan/planOps.ts
 //   plan.revision                      plan                                                       src/features/plan/planOps.ts
-//   plugin.session_start               pluginSessionStartSnapshot                                 src/agent/plugin/agentPluginOps.ts
+//   plugin.session_start               pluginSessionStartSnapshot                                 src/features/plugin/agent/agentPluginOps.ts
 //   profile.bind                       (none)                                                     src/agent/profile/profileOps.ts
 //   prompt.aborted                     (none)                                                     src/agent/prompt/promptEvents.ts
 //   prompt.completed                   (none)                                                     src/agent/prompt/promptEvents.ts
 //   prompt.steered                     (none)                                                     src/agent/prompt/promptEvents.ts
-//   squeeze_model.decided              (none)                                                     src/agent/fullCompaction/squeezeForkOps.ts
-//   subagent.cancelled                 (none)                                                     src/session/subagent/mirrorAgentRun.ts
-//   subagent.completed                 (none)                                                     src/session/subagent/mirrorAgentRun.ts
-//   subagent.failed                    (none)                                                     src/session/subagent/mirrorAgentRun.ts
-//   subagent.spawned                   (none)                                                     src/session/subagent/mirrorAgentRun.ts
-//   subagent.started                   (none)                                                     src/session/subagent/mirrorAgentRun.ts
+//   squeeze_model.decided              (none)                                                     src/features/compaction/squeezeForkOps.ts
+//   subagent.cancelled                 (none)                                                     src/features/subagent/session/mirrorAgentRun.ts
+//   subagent.completed                 (none)                                                     src/features/subagent/session/mirrorAgentRun.ts
+//   subagent.failed                    (none)                                                     src/features/subagent/session/mirrorAgentRun.ts
+//   subagent.spawned                   (none)                                                     src/features/subagent/session/mirrorAgentRun.ts
+//   subagent.started                   (none)                                                     src/features/subagent/session/mirrorAgentRun.ts
 //   swarm_mode.enter                   swarm                                                      src/features/swarm/swarmOps.ts
 //   swarm_mode.exit                    swarm                                                      src/features/swarm/swarmOps.ts
-//   task.started                       task                                                       src/agent/task/taskOps.ts
-//   task.terminated                    task                                                       src/agent/task/taskOps.ts
+//   task.started                       task                                                       src/features/task/agent/taskOps.ts
+//   task.terminated                    task                                                       src/features/task/agent/taskOps.ts
 //   tool_select.initialized            toolSelect                                                 src/features/toolSelect/toolSelectOps.ts
 //   tool_select.tools_changed          toolSelect                                                 src/features/toolSelect/toolSelectOps.ts
 //   tools.register_user_tool           userTool                                                   src/agent/userTool/userToolOps.ts
@@ -290,7 +290,7 @@ interface ForkedPayload {
 
 /**
  * states: fullCompaction
- * owner: src/agent/fullCompaction/compactionOps.ts
+ * owner: src/features/compaction/compactionOps.ts
  */
 interface FullCompactionBeginPayload {
   _name: 'full_compaction.begin';
@@ -305,7 +305,7 @@ interface FullCompactionBeginPayload {
 
 /**
  * states: fullCompaction
- * owner: src/agent/fullCompaction/compactionOps.ts
+ * owner: src/features/compaction/compactionOps.ts
  */
 interface FullCompactionCancelPayload {
   _name: 'full_compaction.cancel';
@@ -358,7 +358,7 @@ interface FullCompactionCancelPayload {
 
 /**
  * states: fullCompaction
- * owner: src/agent/fullCompaction/compactionOps.ts
+ * owner: src/features/compaction/compactionOps.ts
  */
 interface FullCompactionCompletePayload {
   _name: 'full_compaction.complete';
@@ -507,7 +507,7 @@ interface LlmToolsSnapshotPayload {
 
 /**
  * states: mcp.failures
- * owner: src/agent/mcp/mcpFailureOps.ts
+ * owner: src/features/mcp/agent/mcpFailureOps.ts
  */
 interface McpServerFailedPayload {
   _name: 'mcp.server_failed';
@@ -519,7 +519,7 @@ interface McpServerFailedPayload {
 
 /**
  * states: mcp.failures
- * owner: src/agent/mcp/mcpFailureOps.ts
+ * owner: src/features/mcp/agent/mcpFailureOps.ts
  */
 interface McpServerFailureResolvedPayload {
   _name: 'mcp.server_failure_resolved';
@@ -531,7 +531,7 @@ interface McpServerFailureResolvedPayload {
 
 /**
  * states: mcp.discovery
- * owner: src/agent/mcp/mcpDiscoveryOps.ts
+ * owner: src/features/mcp/agent/mcpDiscoveryOps.ts
  */
 interface McpToolsDiscoveredPayload {
   _name: 'mcp.tools_discovered';
@@ -619,7 +619,7 @@ interface PlanRevisionPayload {
 
 /**
  * states: pluginSessionStartSnapshot
- * owner: src/agent/plugin/agentPluginOps.ts
+ * owner: src/features/plugin/agent/agentPluginOps.ts
  */
 interface PluginSessionStartPayload {
   _name: 'plugin.session_start';
@@ -688,7 +688,7 @@ interface PromptSteeredPayload {
 
 /**
  * states: (none)
- * owner: src/agent/fullCompaction/squeezeForkOps.ts
+ * owner: src/features/compaction/squeezeForkOps.ts
  */
 interface SqueezeModelDecidedPayload {
   _name: 'squeeze_model.decided';
@@ -699,7 +699,7 @@ interface SqueezeModelDecidedPayload {
 
 /**
  * states: (none)
- * owner: src/session/subagent/mirrorAgentRun.ts
+ * owner: src/features/subagent/session/mirrorAgentRun.ts
  */
 interface SubagentCancelledPayload {
   _name: 'subagent.cancelled';
@@ -708,7 +708,7 @@ interface SubagentCancelledPayload {
 
 /**
  * states: (none)
- * owner: src/session/subagent/mirrorAgentRun.ts
+ * owner: src/features/subagent/session/mirrorAgentRun.ts
  */
 interface SubagentCompletedPayload {
   _name: 'subagent.completed';
@@ -720,7 +720,7 @@ interface SubagentCompletedPayload {
 
 /**
  * states: (none)
- * owner: src/session/subagent/mirrorAgentRun.ts
+ * owner: src/features/subagent/session/mirrorAgentRun.ts
  */
 interface SubagentFailedPayload {
   _name: 'subagent.failed';
@@ -730,7 +730,7 @@ interface SubagentFailedPayload {
 
 /**
  * states: (none)
- * owner: src/session/subagent/mirrorAgentRun.ts
+ * owner: src/features/subagent/session/mirrorAgentRun.ts
  */
 interface SubagentSpawnedPayload {
   _name: 'subagent.spawned';
@@ -750,7 +750,7 @@ interface SubagentSpawnedPayload {
 
 /**
  * states: (none)
- * owner: src/session/subagent/mirrorAgentRun.ts
+ * owner: src/features/subagent/session/mirrorAgentRun.ts
  */
 interface SubagentStartedPayload {
   _name: 'subagent.started';
@@ -779,7 +779,7 @@ interface SwarmModeExitPayload {
 
 /**
  * states: task
- * owner: src/agent/task/taskOps.ts
+ * owner: src/features/task/agent/taskOps.ts
  */
 interface TaskStartedPayload {
   _name: 'task.started';
@@ -790,7 +790,7 @@ interface TaskStartedPayload {
 
 /**
  * states: task
- * owner: src/agent/task/taskOps.ts
+ * owner: src/features/task/agent/taskOps.ts
  */
 interface TaskTerminatedPayload {
   _name: 'task.terminated';
