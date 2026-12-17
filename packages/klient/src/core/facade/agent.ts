@@ -6,6 +6,10 @@ import type { IAgentFullCompactionService } from '@moonshot-ai/agent-core-v2/fea
 import type { ISessionTokenCountingService } from '@moonshot-ai/agent-core-v2/features/tokenCounting/session/sessionTokenCounting';
 import type { IAgentPlanService } from '@moonshot-ai/agent-core-v2/features/plan/plan';
 import type { IAgentLoopService } from '@moonshot-ai/agent-core-v2/agent/loop/loop';
+import type { IAgentProfileService } from '@moonshot-ai/agent-core-v2/agent/profile/profile';
+import type { RotateApiKeyResult } from '@moonshot-ai/agent-core-v2/agent/keyRotation/keyRotation';
+
+export type { RotateApiKeyResult };
 import type { IAgentShellCommandService } from '@moonshot-ai/agent-core-v2/agent/shellCommand/shellCommand';
 import type { IAgentSkillService } from '@moonshot-ai/agent-core-v2/features/skill/skillService';
 import type { IAgentTaskService } from '@moonshot-ai/agent-core-v2/features/task/agent/task';
@@ -44,6 +48,10 @@ export type PromptWithSkillsResult = Awaited<ReturnType<IAgentSkillService['prom
 export type AgentCompactResult = ReturnType<IAgentFullCompactionService['submitManual']>;
 export type ShellCommandResult = Awaited<ReturnType<IAgentShellCommandService['run']>>;
 export type SetModelResult = Awaited<ReturnType<IAgentLoopService['setModel']>>;
+export type SessionModelOverrideKind = Parameters<IAgentProfileService['setSessionModelOverride']>[0];
+export type SessionModelOverrides = Awaited<
+  ReturnType<IAgentProfileService['getAllSessionModelOverrides']>
+>;
 export type ThinkingLevel = ReturnType<IAgentLoopService['getEffectiveThinkingLevel']>;
 export type UsageStatus = Awaited<ReturnType<ISessionUsageService['status']>>;
 type AgentContextMessage = LegacyMessage & {
@@ -89,6 +97,9 @@ export interface AgentFacade {
   cancelShellCommand(input: { commandId: string }): Promise<void>;
   getModel(): Promise<string>;
   setModel(model: string): Promise<SetModelResult>;
+  setSessionModelOverride(kind: SessionModelOverrideKind, alias: string | null): Promise<void>;
+  getSessionModelOverride(kind: SessionModelOverrideKind): Promise<string | undefined>;
+  getAllSessionModelOverrides(): Promise<SessionModelOverrides>;
   getThinking(): Promise<ThinkingLevel>;
   setThinking(level: string): Promise<void>;
   setPermission(mode: PermissionMode): Promise<void>;
@@ -105,7 +116,8 @@ export interface AgentFacade {
   stopTask(input: { taskId: string; reason?: string }): Promise<void>;
   getTaskOutput(input: { taskId: string; tail?: number }): Promise<string>;
   getMcpServers(): Promise<readonly McpServerEntry[]>;
-  compact(input?: { promptId?: string; instruction?: string }): Promise<AgentCompactResult>;
+  compact(input?: { promptId?: string; instruction?: string; withHandoff?: boolean }): Promise<AgentCompactResult>;
+  rotateApiKey(input?: { provider?: string }): Promise<RotateApiKeyResult>;
 }
 
 export function createAgentFacade(call: ScopedCaller, scope: ScopeRef): AgentFacade {
@@ -138,6 +150,12 @@ export function createAgentFacade(call: ScopedCaller, scope: ScopeRef): AgentFac
     getModel: () => call(scope, 'agentProfileService', 'getModel', []) as Promise<string>,
     setModel: (model) =>
       call(scope, 'agentProfileService', 'setModel', [model]) as Promise<SetModelResult>,
+    setSessionModelOverride: (kind, alias) =>
+      call(scope, 'agentProfileService', 'setSessionModelOverride', [kind, alias ?? null]) as Promise<void>,
+    getSessionModelOverride: (kind) =>
+      call(scope, 'agentProfileService', 'getSessionModelOverride', [kind]) as Promise<string | undefined>,
+    getAllSessionModelOverrides: () =>
+      call(scope, 'agentProfileService', 'getAllSessionModelOverrides', []) as Promise<SessionModelOverrides>,
     getThinking: () =>
       call(scope, 'agentProfileService', 'getEffectiveThinkingLevel', []) as Promise<ThinkingLevel>,
     setThinking: (level) =>
@@ -202,7 +220,11 @@ export function createAgentFacade(call: ScopedCaller, scope: ScopeRef): AgentFac
       call(scope, 'agentMcpService', 'list', []) as Promise<readonly McpServerEntry[]>,
     compact: (input) =>
       call(scope, 'agentFullCompactionService', 'submitManual', [
-        { promptId: input?.promptId, instruction: input?.instruction },
+        { promptId: input?.promptId, instruction: input?.instruction, withHandoff: input?.withHandoff },
       ]) as Promise<AgentCompactResult>,
+    rotateApiKey: (input) =>
+      call(scope, 'agentKeyRotationService', 'rotate', [
+        { provider: input?.provider },
+      ]) as Promise<RotateApiKeyResult>,
   };
 }

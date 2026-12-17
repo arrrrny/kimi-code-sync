@@ -164,6 +164,7 @@ const sessionActionRequestSchema = z.preprocess(
     turn_index: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
     instruction: z.string().optional(),
     prompt_id: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/).optional(),
+    withHandoff: z.boolean().optional(),
     turn_id: z.string().min(1).optional(),
     agent_id: z.string().min(1).optional(),
     include_background: z.boolean().optional(),
@@ -907,6 +908,7 @@ async function compactSessionAction(
       .submitManual({
         ...(body.prompt_id === undefined ? {} : { promptId: body.prompt_id }),
         instruction: normalizeOptional(body.instruction),
+        withHandoff: body.withHandoff,
       });
   });
   requestLog(req)?.info({ session_id: id, action: 'compact', accepted_as: ack.acceptedAs }, 'session action completed');

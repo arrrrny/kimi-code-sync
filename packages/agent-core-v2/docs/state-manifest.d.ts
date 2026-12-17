@@ -27,7 +27,7 @@
 // references become '(circular)', and class instances collapse to a '(ClassName)'
 // marker — the wire shape of an entry is the JSON projection of the type here.
 //
-// Index (App: 0 keys · Workspace: 8 keys · Session: 9 keys · Agent: 62 keys)
+// Index (App: 0 keys · Workspace: 8 keys · Session: 9 keys · Agent: 63 keys)
 //   App
 //   Workspace
 //     workspaceDirs.ephemeralDirs          src/project/projectDirs/projectDirsService.ts
@@ -91,6 +91,7 @@
 //     profile.emittedToolPatternWarnings              src/agent/profile/profileService.ts
 //     profile.managedFallbackWarnings                 src/agent/profile/profileOps.ts
 //     shellCommand.tasks                              src/agent/shellCommand/shellCommandService.ts
+//     squeezeModel                                    src/features/compaction/squeezeForkOps.ts
 //     swarm                                           src/features/swarm/swarmOps.ts
 //     task                                            src/features/task/agent/taskOps.ts
 //     toolDedupe.activeStep                           src/agent/toolDedupe/toolDedupeService.ts
@@ -1258,6 +1259,12 @@ export interface AgentStateSnapshot {
   'fullCompaction.consecutiveOverflowCompactions': number;
   'fullCompaction.lastCompactedTokenCount': number | null;
   'fullCompaction.observedMaxContextTokensByModel': Map<string, number>;
+  // src/features/compaction/squeezeForkOps.ts
+  // replayable · durable — folds: SqueezeModelDecided
+  'squeezeModel': /* SqueezeModelState — packages/agent-core-v2/src/features/compaction/squeezeForkOps.ts */ {
+    readonly model: string;
+    readonly modelDisplay?: string;
+  };
   // src/features/fileHistory/fileHistoryOps.ts
   // replayable · durable — folds: FileHistoryCheckpointed, FileHistoryTracked
   'fileHistory': /* FileHistoryState — packages/agent-core-v2/src/features/fileHistory/fileHistory.ts */ {

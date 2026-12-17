@@ -152,6 +152,8 @@ describe('acp-server skills / available commands', () => {
     expect(commands.some((command) => command.name === 'write-goal')).toBe(true);
     const compact = commands.find((command) => command.name === 'compact');
     expect(compact?.input?.hint).toBe('<optional custom summarization instructions>');
+    const compactWithHandoff = commands.find((command) => command.name === 'compact-with-handoff');
+    expect(compactWithHandoff?.input?.hint).toBe('<optional custom summarization instructions>');
   }, 30_000);
 
   it('pushes available_commands_update only after the session/new response settles', async () => {

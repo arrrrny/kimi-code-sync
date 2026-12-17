@@ -1350,3 +1350,117 @@ sources:
     name: workspace
     affects: request
     entries: [E4]
+  - kind: recovery
+    name: keyRotationRecovery
+    affects: request
+    gap: Fork-owned recovery that rotates the API key before retrying; no cache scenario compares the request prefixes across a key rotation yet.
+
+  - kind: recovery
+    name: createFallbackModelRecovery
+    affects: request
+    gap: Fork-owned recovery that switches to the fallback model after a model error; no cache scenario compares prefixes across the fallback switch yet.
+
+  - kind: recovery
+    name: createSubstituteModelRecovery
+    affects: request
+    gap: Fork-owned recovery that switches to the substitute model on rate limit; no cache scenario compares prefixes across the substitute switch yet.
+
+  - kind: record
+    name: squeeze_model.decided
+    affects: request
+    gap: Fork-owned wire record announcing the squeeze-model decision that selects the model for the next request; no cache scenario covers it yet.
+
+  - kind: config
+    name: compactionModel
+    affects: request
+    gap: Fork-owned config that picks the model used for compaction, which changes what the compaction request sends; no cache scenario covers it yet.
+
+  - kind: config
+    name: fallbackModel
+    affects: request
+    gap: Fork-owned config naming the fallback model, which changes the request sent after a model error; no cache scenario covers it yet.
+
+  - kind: config
+    name: subscription
+    affects: request
+    gap: Fork-owned config that toggles subscription-only behavior, which can change the request; no cache scenario covers it yet.
+
+  - kind: config
+    name: substituteModel
+    affects: request
+    gap: Fork-owned config naming the substitute model used on rate limit, which changes the request; no cache scenario covers it yet.
+
+  - kind: config
+    name: visualModel
+    affects: request
+    gap: Fork-owned config naming the visual model, which changes the request when an image is sent; no cache scenario covers it yet.
+
+  - kind: command
+    name: update-all-session-models
+    affects: request
+    gap: Fork-owned TUI command that switches the model of every session, changing the next request; no cache scenario covers it yet.
+
+  - kind: command
+    name: visual-model
+    affects: request
+    gap: Fork-owned TUI command that selects the visual model, changing the next request; no cache scenario covers it yet.
+
+  - kind: command
+    name: squeeze-model
+    affects: request
+    gap: Fork-owned TUI command that selects the squeeze model, changing the next request; no cache scenario covers it yet.
+
+  - kind: command
+    name: squeeze-model-secondary
+    affects: request
+    gap: Fork-owned TUI command that selects the secondary squeeze model, changing the next request; no cache scenario covers it yet.
+
+  - kind: command
+    name: fallback-model
+    affects: request
+    gap: Fork-owned TUI command that selects the fallback model, changing the request after an error; no cache scenario covers it yet.
+
+  - kind: command
+    name: fallback-model-secondary
+    affects: request
+    gap: Fork-owned TUI command that selects the secondary fallback model, changing the request after an error; no cache scenario covers it yet.
+
+  - kind: command
+    name: substitute-model
+    affects: request
+    gap: Fork-owned TUI command that selects the substitute model, changing the request on rate limit; no cache scenario covers it yet.
+
+  - kind: command
+    name: refresh-catalog
+    affects: request
+    gap: Fork-owned TUI command that refreshes the model catalog, which can change the model the next request uses; no cache scenario covers it yet.
+
+  - kind: command
+    name: compact-with-handoff
+    affects: request
+    gap: Fork-owned TUI and ACP command that compacts with a handoff, changing what the post-compaction request sends; no cache scenario covers it yet.
+
+  - kind: command
+    name: compact-threshold
+    affects: request
+    gap: Fork-owned TUI command that sets the compaction threshold, which changes when and how the request is compacted; no cache scenario covers it yet.
+
+  - kind: command
+    name: compact-threshold-k
+    affects: request
+    gap: Fork-owned TUI command that sets the compaction threshold in tokens, changing when and how the request is compacted; no cache scenario covers it yet.
+
+  - kind: command
+    name: queue
+    affects: request
+    gap: Fork-owned TUI command that queues the next message, which changes the ordering and content of the next request; no cache scenario covers it yet.
+
+  - kind: command
+    name: fork-and-switch
+    affects: request
+    gap: Fork-owned TUI command that forks the session and switches to it, sending the next request under a new session and cache key; no cache scenario covers it yet.
+
+  - kind: command
+    name: rotate
+    affects: request
+    gap: Fork-owned ACP command that rotates the model, changing the next request; no cache scenario covers it yet.

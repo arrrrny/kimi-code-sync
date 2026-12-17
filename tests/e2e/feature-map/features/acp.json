@@ -34,6 +34,8 @@
     {"id": "A32", "feature": "MCP 断线后重连，工具变化按需提示且保留已有工具清单", "surfaces": ["acp"], "risk": "P1", "sources": ["setup:mcp"], "tests": ["packages/agent-core-v2/test/features/mcp/session/sessionMcpService.test.ts", "packages/agent-core-v2/test/mcpCore/connection-manager.test.ts"]},
     {"id": "A33", "feature": "按配置等待 MCP 启动，使首条消息即可使用已就绪工具", "surfaces": ["acp"], "risk": "P1", "sources": ["setup:mcp"], "tests": ["packages/agent-core-v2/test/features/mcp/session/sessionMcpService.test.ts"]},
     {"id": "A34", "feature": "按配置关闭子 agent 超时后等待它正常完成", "surfaces": ["acp"], "risk": "P1", "sources": ["lane:subagent"], "tests": ["packages/agent-core-v2/test/features/subagent/session/runAgentTurn.test.ts"]},
-    {"id": "A35", "feature": "回合运行中通过 _session/steering 插话，空闲时交还客户端发起新回合", "surfaces": ["acp"], "risk": "P1", "sources": ["acp-method:_session/steering"], "tests": ["packages/acp-server/test/e2e-turn.test.ts", "packages/acp-server/test/initialize.test.ts"]}
+    {"id": "A35", "feature": "回合运行中通过 _session/steering 插话，空闲时交还客户端发起新回合", "surfaces": ["acp"], "risk": "P1", "sources": ["acp-method:_session/steering"], "tests": ["packages/acp-server/test/e2e-turn.test.ts", "packages/acp-server/test/initialize.test.ts"]},
+    {"id": "A36", "feature": "/compact-with-handoff：先写交接文档再压缩上下文并返回结果", "surfaces": ["acp"], "risk": "P2", "sources": ["acp-command:compact-with-handoff"]},
+    {"id": "A37", "feature": "/rotate：切换到当前提供方的下一个 API key", "surfaces": ["acp"], "risk": "P2", "sources": ["acp-command:rotate"]}
   ]
 }

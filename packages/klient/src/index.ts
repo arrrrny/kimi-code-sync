@@ -73,6 +73,7 @@ export type {
   PromptLaunchResult,
   PromptWithSkillsInput,
   PromptWithSkillsResult,
+  RotateApiKeyResult,
   SetModelResult,
   ShellCommandResult,
   SteerResult,

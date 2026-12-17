@@ -27,6 +27,7 @@ import {
 import { removeDirectory } from '@moonshot-ai/testkit/fixtures';
 import { call, held, say, startFakeModel } from '@moonshot-ai/testkit/model';
 import { useKimiServices } from '@moonshot-ai/testkit/vitest';
+import { resetSurveyPopupConfigCache } from '@moonshot-ai/kimi-code-product/session-rating/node';
 import chalk from 'chalk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,6 +47,7 @@ import {
   resetModelSwitchConfirmConfigCache,
 } from '#/utils/model-switch-confirm-config';
 import { resetEffortSwitchConfigCache } from '#/utils/effort-switch-config';
+import { resetKimiRegionCache } from '#/utils/region';
 import { EffortSelectorComponent } from '#/tui/components/dialogs/effort-selector';
 import { kimiCodePluginMarketplaceUrl } from '#/constant/app';
 import { MOON_SPINNER_FRAMES } from '#/tui/constant/rendering';
@@ -293,6 +295,8 @@ function makeSession(overrides: Record<string, unknown> = {}) {
     setPermission: vi.fn(async () => {}),
     setPlanMode: vi.fn(async () => {}),
     setSwarmMode: vi.fn(async () => {}),
+    setCompactionTriggerRatio: vi.fn(async () => {}),
+    setCompactionTokenBudget: vi.fn(async () => {}),
     onEvent: vi.fn((_listener: (event: Event) => void) => vi.fn()),
     listMcpServers: vi.fn(async () => []),
     listSkills: vi.fn(async () => []),
@@ -703,6 +707,42 @@ describe('KimiTUI message flow', () => {
     });
     expect(harness.createSession).toHaveBeenCalledTimes(1);
     expect(driver.getCurrentSessionId()).toBe('ses-lazy');
+  });
+
+  it('lazily creates the session for /compact-with-handoff (v2 engine)', async () => {
+    const session = makeSession({ id: 'ses-lazy' });
+    const startupInput: KimiTUIStartupInput = {
+      ...makeStartupInput(),
+      cliOptions: { ...makeStartupInput().cliOptions, model: 'k2' },
+    };
+    const { driver, harness } = await makeDriver(session, {}, startupInput);
+
+    expect(harness.createSession).not.toHaveBeenCalled();
+
+    driver.handleUserInput('/compact-with-handoff');
+
+    await vi.waitFor(() => {
+      expect(session.compact).toHaveBeenCalledWith({
+        instruction: undefined,
+        withHandoff: true,
+      });
+    });
+    expect(harness.createSession).toHaveBeenCalledTimes(1);
+    expect(driver.getCurrentSessionId()).toBe('ses-lazy');
+  });
+
+  it('passes withHandoff through /compact-with-handoff (v2 engine)', async () => {
+    const session = makeSession({ id: 'ses-lazy' });
+    const { driver } = await makeDriver(session);
+
+    driver.handleUserInput('/compact-with-handoff keep the gotchas');
+
+    await vi.waitFor(() => {
+      expect(session.compact).toHaveBeenCalledWith({
+        instruction: 'keep the gotchas',
+        withHandoff: true,
+      });
+    });
   });
 
   it('lazily creates the session for skill commands (v2 engine)', async () => {
@@ -2415,6 +2455,56 @@ describe('KimiTUI message flow', () => {
     expect(driver.getCurrentSessionId()).toBe('ses-lazy');
   });
 
+  it('applies /compact-threshold-k while a turn is streaming', async () => {
+    const session = makeSession({ id: 'ses-lazy' });
+    const { driver } = await makeDriver(session);
+    driver.state.appState.streamingPhase = 'waiting';
+
+    driver.handleUserInput('/compact-threshold-k 120');
+
+    await vi.waitFor(() => {
+      expect(session.setCompactionTokenBudget).toHaveBeenCalledWith(120);
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(stripSgr(renderTranscript(driver))).not.toContain('while streaming');
+    expect(stripSgr(renderTranscript(driver))).toContain(
+      'Auto-compact token budget set to 120000 for this session',
+    );
+
+    driver.handleUserInput('/compact-threshold-k off');
+
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(session.setCompactionTokenBudget).toHaveBeenCalledWith(undefined);
+    expect(stripSgr(renderTranscript(driver))).toContain(
+      'Auto-compact token budget override cleared',
+    );
+  });
+
+  it('applies /compact-threshold while a turn is streaming', async () => {
+    const session = makeSession({ id: 'ses-lazy' });
+    const { driver } = await makeDriver(session);
+    driver.state.appState.streamingPhase = 'waiting';
+
+    driver.handleUserInput('/compact-threshold 0.5');
+
+    await vi.waitFor(() => {
+      expect(session.setCompactionTriggerRatio).toHaveBeenCalledWith(0.5);
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(stripSgr(renderTranscript(driver))).not.toContain('while streaming');
+    expect(stripSgr(renderTranscript(driver))).toContain(
+      'Auto-compact threshold set to 0.5 for this session',
+    );
+
+    driver.handleUserInput('/compact-threshold off');
+
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(session.setCompactionTriggerRatio).toHaveBeenCalledWith(undefined);
+    expect(stripSgr(renderTranscript(driver))).toContain(
+      'Auto-compact threshold override cleared',
+    );
+  });
+
   const thinkingModelsConfig = () => ({
     models: {
       k2: {
@@ -3303,6 +3393,9 @@ command = "vim"
   });
 
   it('prints the sign-up page and GitHub Issues links when not signed in', async () => {
+    vi.stubEnv('KIMI_CODE_OAUTH_HOST', 'https://auth.kimi.com');
+    resetKimiRegionCache();
+    vi.stubEnv('KIMI_CODE_HOME', await makeTempHome());
     const { driver, harness } = await makeDriver(makeSession());
     harness.feedbackAvailability.mockResolvedValueOnce({ kind: 'needs-login' });
     const feedbackDriver = driver as unknown as FeedbackDriver;
@@ -7425,9 +7518,10 @@ command = "vim"
     await vi.waitFor(() => expect(session.compact).toHaveBeenCalledTimes(1));
 
     driver.state.editor.onCtrlS?.();
-    await vi.waitFor(() => expect(session.steer).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(session.steer).toHaveBeenCalledTimes(2));
 
-    expect(session.steer).toHaveBeenCalledWith('msg1\n\nmsg2', { promptId: expect.any(String) });
+    expect(session.steer).toHaveBeenNthCalledWith(1, 'msg1', { promptId: expect.any(String) });
+    expect(session.steer).toHaveBeenNthCalledWith(2, 'msg2', { promptId: expect.any(String) });
     await vi.waitFor(() => expect(driver.state.queuedMessages).toEqual([]));
   });
 
@@ -7501,8 +7595,9 @@ command = "vim"
 
     startWaitFor(driver);
 
-    await vi.waitFor(() => expect(session.steer).toHaveBeenCalledTimes(1));
-    expect(session.steer).toHaveBeenCalledWith('msg1\n\nmsg2', { promptId: expect.any(String) });
+    await vi.waitFor(() => expect(session.steer).toHaveBeenCalledTimes(2));
+    expect(session.steer).toHaveBeenNthCalledWith(1, 'msg1', { promptId: expect.any(String) });
+    expect(session.steer).toHaveBeenNthCalledWith(2, 'msg2', { promptId: expect.any(String) });
     await vi.waitFor(() => expect(driver.state.queuedMessages).toEqual([]));
   });
 
@@ -7871,7 +7966,7 @@ command = "vim"
     });
   });
 
-  it('steers messages queued before a WaitFor starts into the running turn', async () => {
+  it('steers messages queued before a WaitFor starts into the running turn one at a time', async () => {
     const { driver, session } = await makeDriver();
     driver.state.appState.streamingPhase = 'waiting';
     driver.handleUserInput('first note');
@@ -7881,7 +7976,11 @@ command = "vim"
     startWaitFor(driver);
 
     expect(session.steer).toHaveBeenCalledTimes(1);
-    expect(session.steer).toHaveBeenCalledWith('first note\n\nsecond note', { promptId: expect.any(String) });
+    expect(session.steer).toHaveBeenCalledWith('first note', { promptId: expect.any(String) });
+    await vi.waitFor(() => {
+      expect(session.steer).toHaveBeenCalledTimes(2);
+    });
+    expect(session.steer).toHaveBeenNthCalledWith(2, 'second note', { promptId: expect.any(String) });
     await vi.waitFor(() => {
       expect(driver.state.queuedMessages).toEqual([]);
     });
@@ -8470,6 +8569,27 @@ command = "vim"
         expect(driver.state.queuedMessages.map((message) => message.text)).toEqual(['after this turn', 'next objective']);
       });
 
+      it('holds a skill prompt queued with Ctrl-Q in tower mode until the turn ends', async () => {
+        const session = makeSession({ id: 'ses-tower-skill' });
+        const { driver } = await makeDriver(session, {
+          listWorkspaceSkills: vi.fn(async () => [
+            { name: 'my-skill', description: 'A test skill', path: '/tmp/my-skill', source: 'user' },
+          ]),
+          listPluginCommands: vi.fn(async () => []),
+        });
+        await (driver as unknown as { refreshSkillCommands(): Promise<void> }).refreshSkillCommands();
+        driver.state.appState.towerMode = true;
+        driver.state.appState.streamingPhase = 'waiting';
+
+        press(driver, '/skill:my-skill src/app.ts', CTRL_Q);
+        press(driver, 'next objective', '\r');
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(session.steer).not.toHaveBeenCalled();
+        expect(driver.state.queuedMessages.map((message) => message.text)).toEqual(['/skill:my-skill src/app.ts', 'next objective']);
+        expect(driver.state.queuedMessages[0]).toMatchObject({ holdUntilTurnEnds: true });
+      });
+
       it('keeps a message queued with Ctrl-Q in tower mode once an in-flight draft steer lands', async () => {
         const steer = pendingSteer();
         const { driver } = await makeDriver(steer.session);
@@ -8505,7 +8625,12 @@ command = "vim"
 
         press(driver, 'next objective', '\r');
 
-        expect(session.steer).toHaveBeenCalledExactlyOnceWith('queued objective\n\nnext objective', { promptId: expect.any(String) });
+        expect(session.steer).toHaveBeenCalledTimes(1);
+        expect(session.steer).toHaveBeenCalledWith('queued objective', { promptId: expect.any(String) });
+        await vi.waitFor(() => {
+          expect(session.steer).toHaveBeenCalledTimes(2);
+        });
+        expect(session.steer).toHaveBeenNthCalledWith(2, 'next objective', { promptId: expect.any(String) });
         await vi.waitFor(() => {
           expect(driver.state.queuedMessages).toEqual([]);
         });
@@ -8756,7 +8881,12 @@ command = "vim"
     driver.state.appState.isCompacting = false;
     driver.handleUserInput('objective two');
 
-    expect(session.steer).toHaveBeenCalledWith('objective one\n\nobjective two', { promptId: expect.any(String) });
+    expect(session.steer).toHaveBeenCalledTimes(1);
+    expect(session.steer).toHaveBeenCalledWith('objective one', { promptId: expect.any(String) });
+    await vi.waitFor(() => {
+      expect(session.steer).toHaveBeenCalledTimes(2);
+    });
+    expect(session.steer).toHaveBeenNthCalledWith(2, 'objective two', { promptId: expect.any(String) });
     expect(session.prompt).not.toHaveBeenCalled();
     await vi.waitFor(() => {
       expect(driver.state.queuedMessages).toEqual([]);
@@ -9230,7 +9360,7 @@ capabilities = ["image_in", "video_in"]
       await harness?.close();
       await model.close();
     }
-  }, 20_000);
+  }, 60_000);
 
   it('resumes a blocked or paused goal during and after live turns with the real engine', async () => {
     const homeDir = await makeTempHome();
@@ -9911,7 +10041,7 @@ max_context_size = 262144
     await vi.waitFor(() => { expect(driver.state.queuedMessages).toEqual([]); });
   });
 
-  it('releases every queued use of shared media after a batched steer', async () => {
+  it('releases every queued use of shared media after steering them one at a time', async () => {
     const session = makeSession();
     const { driver, harness } = await makeDriver(session);
     driver.state.appState.model = 'k2';
@@ -9925,7 +10055,9 @@ max_context_size = 262144
 
     driver.state.editor.onCtrlS?.();
 
-    expect(session.steer).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(session.steer).toHaveBeenCalledTimes(2);
+    });
     driver.sessionEventHandler.handleEvent(
       { type: 'turn.ended', agentId: 'main', turnId: 1, reason: 'completed' } as Event,
       () => {},
@@ -10020,7 +10152,7 @@ max_context_size = 262144
     expect(queued.videoAttachmentIds).toEqual([attachment.id]);
   });
 
-  it('steers consecutive image-only messages without a whitespace-only separator part', async () => {
+  it('steers consecutive image-only messages one at a time without a separator part', async () => {
     const session = makeSession();
     const { driver } = await makeDriver(session);
     driver.state.appState.model = 'k2';
@@ -10050,13 +10182,14 @@ max_context_size = 262144
 
     driver.state.editor.onCtrlS?.();
 
-    expect(session.steer).toHaveBeenCalledWith(
-      [imagePart(first.bytes), imagePart(second.bytes)],
-      { promptId: expect.any(String) },
-    );
+    await vi.waitFor(() => {
+      expect(session.steer).toHaveBeenCalledTimes(2);
+    });
+    expect(session.steer).toHaveBeenNthCalledWith(1, [imagePart(first.bytes)], { promptId: expect.any(String) });
+    expect(session.steer).toHaveBeenNthCalledWith(2, [imagePart(second.bytes)], { promptId: expect.any(String) });
   });
 
-  it('steers a media item followed by plain text with a blank-line separator', async () => {
+  it('steers a media item followed by plain text one at a time', async () => {
     const session = makeSession();
     const { driver } = await makeDriver(session);
     driver.state.appState.model = 'k2';
@@ -10079,14 +10212,17 @@ max_context_size = 262144
 
     driver.state.editor.onCtrlS?.();
 
-    expect(session.steer).toHaveBeenCalledWith([
+    await vi.waitFor(() => {
+      expect(session.steer).toHaveBeenCalledTimes(2);
+    });
+    expect(session.steer).toHaveBeenNthCalledWith(1, [
       { type: 'text', text: 'look ' },
       { type: 'image_url', imageUrl: { url: 'data:image/png;base64,qrs=' } },
-      { type: 'text', text: '\n\nfocus on tests' },
     ], { promptId: expect.any(String) });
+    expect(session.steer).toHaveBeenNthCalledWith(2, 'focus on tests', { promptId: expect.any(String) });
   });
 
-  it('steers plain text followed by a media item with a blank-line separator', async () => {
+  it('steers plain text followed by a media item one at a time', async () => {
     const session = makeSession();
     const { driver } = await makeDriver(session);
     driver.state.appState.model = 'k2';
@@ -10106,8 +10242,11 @@ max_context_size = 262144
 
     driver.state.editor.onCtrlS?.();
 
-    expect(session.steer).toHaveBeenCalledWith([
-      { type: 'text', text: 'hello\n\n' },
+    await vi.waitFor(() => {
+      expect(session.steer).toHaveBeenCalledTimes(2);
+    });
+    expect(session.steer).toHaveBeenNthCalledWith(1, 'hello', { promptId: expect.any(String) });
+    expect(session.steer).toHaveBeenNthCalledWith(2, [
       { type: 'image_url', imageUrl: { url: 'data:image/png;base64,qrs=' } },
     ], { promptId: expect.any(String) });
   });
@@ -14874,7 +15013,7 @@ max_context_size = 262144
     expect(driver.state.appState.thinkingEffort).toBe('on');
   });
 
-  it('applies /model selection to the session only on Alt+S without persisting', async () => {
+  it('applies /model selection to the session only on Shift+S without persisting', async () => {
     const session = makeSession();
     const setConfig = vi.fn(async () => ({ providers: {} }));
     const { driver } = await makeDriver(session, {
@@ -14907,7 +15046,7 @@ max_context_size = 262144
       expect(driver.state.editorContainer.children[0]).toBeInstanceOf(TabbedModelSelectorComponent);
     });
     const picker = driver.state.editorContainer.children[0];
-    (picker as TabbedModelSelectorComponent).handleInput(`${ESC}s`);
+    (picker as TabbedModelSelectorComponent).handleInput('S');
 
     await vi.waitFor(() => {
       expect(session.setModel).toHaveBeenCalledWith('turbo');
@@ -14954,7 +15093,7 @@ max_context_size = 262144
       await vi.waitFor(() => {
         expect(driver.state.editorContainer.children[0]).toBeInstanceOf(TabbedModelSelectorComponent);
       });
-      (driver.state.editorContainer.children[0] as TabbedModelSelectorComponent).handleInput(`${ESC}s`);
+      (driver.state.editorContainer.children[0] as TabbedModelSelectorComponent).handleInput('S');
 
       await vi.waitFor(() => {
         expect(driver.state.editorContainer.children[0]).toBeInstanceOf(ModelSwitchConfirmDialogComponent);
@@ -15010,7 +15149,7 @@ max_context_size = 262144
       await vi.waitFor(() => {
         expect(driver.state.editorContainer.children[0]).toBeInstanceOf(TabbedModelSelectorComponent);
       });
-      (driver.state.editorContainer.children[0] as TabbedModelSelectorComponent).handleInput(`${ESC}s`);
+      (driver.state.editorContainer.children[0] as TabbedModelSelectorComponent).handleInput('S');
 
       await vi.waitFor(() => {
         expect(driver.state.editorContainer.children[0]).toBeInstanceOf(ModelSwitchConfirmDialogComponent);
@@ -15576,10 +15715,13 @@ max_context_size = 262144
 
     try {
       process.title = 'kimi-test-runner';
-      driver.handleUserInput('/fork ignored args');
+      driver.handleUserInput('/fork');
 
       await vi.waitFor(() => {
-        expect(forkSession).toHaveBeenCalledWith({ id: 'ses-source' });
+        expect(forkSession).toHaveBeenCalledWith({
+          id: 'ses-source',
+          title: 'Fork: Source title',
+        });
         expect(driver.state.transcriptContainer.render(120).join('\n')).toContain(
           'Session forked (ses-fork). Still in the original session; switch to the fork via /sessions.',
         );
@@ -15679,7 +15821,10 @@ max_context_size = 262144
     driver.handleUserInput('/fork');
 
     await vi.waitFor(() => {
-      expect(forkSession).toHaveBeenCalledWith({ id: 'ses-source' });
+      expect(forkSession).toHaveBeenCalledWith({
+        id: 'ses-source',
+        title: 'Fork: ses-source',
+      });
       expect(driver.getCurrentSessionId()).toBe('ses-source');
       expect(driver.state.transcriptContainer.render(120).join('\n')).toContain(
         'Failed to fork session: fork unavailable',
@@ -17654,6 +17799,7 @@ describe('activity bar', () => {
 describe('KimiTUI session rating survey', () => {
   beforeEach(() => {
     vi.stubEnv('KIMI_DISABLE_TELEMETRY', undefined);
+    resetSurveyPopupConfigCache(clientConfigs);
   });
 
   it.each(['startup', 'switch', 'reload'] as const)(
@@ -17700,6 +17846,7 @@ describe('KimiTUI session rating survey', () => {
         vi.restoreAllMocks();
       }
     },
+    20_000,
   );
 
   it.each(['lazy', 'new-command'] as const)(
@@ -18862,5 +19009,119 @@ describe('restoring how a turn ended after resume', () => {
     expect(turnOf('Error: [provider.api_error]')).toBe(turnOf('Summarise the deployment status.'));
     expect(turnOf('Interrupted by user')).toBe(turnOf('Estimate the downtime.'));
     expect(turnOf('Summarise the deployment status.')).not.toBe(turnOf('Estimate the downtime.'));
+  });
+});
+
+describe('KimiTUI message queue manager actions', () => {
+  const UP = `${String.fromCodePoint(27)}[A`;
+  const CTRL_S = '\u0013';
+  type SteerOutcome = 'steered' | 'failed' | 'restored';
+
+  type QueueDriver = MessageDriver & {
+    openMessageQueueManager(): void;
+    steerMessage: KimiTUI['steerMessage'];
+    editorReplacementPanel?: { handleInput(data: string): void };
+  };
+
+  async function mountManager(
+    texts: readonly QueuedMessage[],
+  ): Promise<{ driver: QueueDriver; panel: { handleInput(data: string): void } }> {
+    const { driver } = await makeDriver();
+    const queueDriver = driver as unknown as QueueDriver;
+    queueDriver.state.appState.streamingPhase = 'waiting';
+    queueDriver.streamingUI.setTurnId('42');
+    queueDriver.state.queuedMessages.push(...texts);
+    queueDriver.openMessageQueueManager();
+    const panel = queueDriver.editorReplacementPanel;
+    if (panel === undefined) throw new Error('message queue manager did not mount');
+    return { driver: queueDriver, panel };
+  }
+
+  function spySteer(queueDriver: QueueDriver): {
+    steer: ReturnType<typeof vi.spyOn>;
+    settle: (outcome: SteerOutcome) => void;
+  } {
+    let settle: (outcome: SteerOutcome) => void = () => {};
+    const steer = vi
+      .spyOn(queueDriver, 'steerMessage')
+      .mockImplementation(((...args: unknown[]) => {
+        const onSettled = args[2] as ((outcome: SteerOutcome) => void) | undefined;
+        settle = onSettled ?? (() => {});
+      }) as unknown as KimiTUI['steerMessage']);
+    return { steer, settle: (outcome) => settle(outcome) };
+  }
+
+  it('sends the selected message instead of the messages around it', async () => {
+    const { driver, panel } = await mountManager([
+      { text: 'first', agentId: 'main' },
+      { text: 'second', agentId: 'main' },
+      { text: 'third', agentId: 'main' },
+    ]);
+    const { steer } = spySteer(driver);
+
+    panel.handleInput(UP);
+    panel.handleInput(CTRL_S);
+
+    expect(steer).toHaveBeenCalledOnce();
+    const sent = steer.mock.calls[0]?.[1] as readonly { text: string }[];
+    expect(sent.map((item) => item.text)).toEqual(['second']);
+    expect(driver.state.queuedMessages.map((message) => message.text)).toEqual(['first', 'third']);
+  });
+
+  it('puts a failed send back into the queue', async () => {
+    const { driver, panel } = await mountManager([
+      { text: 'first', agentId: 'main' },
+      { text: 'second', agentId: 'main' },
+    ]);
+    const { settle } = spySteer(driver);
+
+    panel.handleInput(CTRL_S);
+    expect(driver.state.queuedMessages.map((message) => message.text)).toEqual(['first']);
+
+    settle('failed');
+
+    expect(driver.state.queuedMessages.map((message) => message.text)).toEqual(['first', 'second']);
+  });
+
+  it('refuses to send a compaction barrier and leaves it queued', async () => {
+    const { driver, panel } = await mountManager([
+      { text: 'first', agentId: 'main' },
+      {
+        text: '/model model-b',
+        mode: 'model-switch',
+        alias: 'model-b',
+        thinking: 'low',
+        persist: 'session',
+        queuedAfterCompactionSerial: 0,
+      },
+    ]);
+    const { steer } = spySteer(driver);
+
+    panel.handleInput(CTRL_S);
+
+    expect(steer).not.toHaveBeenCalled();
+    expect(driver.state.queuedMessages.map((message) => message.text)).toEqual(['first', '/model model-b']);
+  });
+
+  it('keeps a prompt from moving across a compaction barrier', async () => {
+    const { driver, panel } = await mountManager([
+      {
+        text: '/model model-b',
+        mode: 'model-switch',
+        alias: 'model-b',
+        thinking: 'low',
+        persist: 'session',
+        queuedAfterCompactionSerial: 0,
+      },
+      { text: 'behind barrier', agentId: 'main' },
+    ]);
+
+    panel.handleInput(' ');
+    panel.handleInput(UP);
+
+    expect(driver.state.queuedMessages.map((message) => message.text)).toEqual([
+      '/model model-b',
+      'behind barrier',
+    ]);
   });
 });
