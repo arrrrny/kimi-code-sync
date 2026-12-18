@@ -326,6 +326,33 @@ free_models_only = true
     expect(written.providers['kilo']).toMatchObject({ free_models_only: true });
   });
 
+  it('carries a legacy provider source through a read/write cycle', () => {
+    const config = parseConfigString(`
+[providers.legacy]
+type = "openai"
+
+[providers.legacy.source]
+kind = "apiJson"
+url = "https://llm.example.test/api.json"
+apiKey = "sk-registry"
+`);
+
+    expect(config.providers['legacy']?.source).toEqual({
+      kind: 'apiJson',
+      url: 'https://llm.example.test/api.json',
+      apiKey: 'sk-registry',
+    });
+
+    const written = configToTomlData(config) as {
+      providers: Record<string, Record<string, unknown>>;
+    };
+    expect(written.providers['legacy']?.['source']).toEqual({
+      kind: 'apiJson',
+      url: 'https://llm.example.test/api.json',
+      apiKey: 'sk-registry',
+    });
+  });
+
   it('accepts a compaction trigger ratio the engine allows and writes it back', async () => {
     const rpc = createKimiConfigRpc();
     const text = `

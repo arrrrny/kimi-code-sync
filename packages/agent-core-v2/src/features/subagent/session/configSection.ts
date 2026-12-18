@@ -157,12 +157,6 @@ function normalizeSecondaryModelEntries(
   return out;
 }
 
-export interface SubagentModelPool {
-  readonly models: Record<string, NormalizedSubagentModelEntry>;
-  readonly followMain?: boolean;
-  readonly rule?: string;
-}
-
 function normalizedRule(rule: string | undefined): string | undefined {
   if (rule === undefined) return undefined;
   const trimmed = rule.trim();
