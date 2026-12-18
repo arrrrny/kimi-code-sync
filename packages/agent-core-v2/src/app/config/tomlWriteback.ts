@@ -189,7 +189,13 @@ function normalizeEdits(text: string, edits: readonly TextEdit[]): TextEdit[] | 
         if (prev.text !== edit.text) return undefined;
         continue;
       }
-      merged[merged.length - 1] = { ...prev, text: prev.text + edit.text };
+      const prevIsHeader = prev.text.trimStart().startsWith('[');
+      const editIsHeader = edit.text.trimStart().startsWith('[');
+      const ordered =
+        prevIsHeader === editIsHeader || !prevIsHeader
+          ? prev.text + edit.text
+          : edit.text + prev.text;
+      merged[merged.length - 1] = { ...prev, text: ordered };
       continue;
     }
     if (edit.start < prev.end) return undefined;

@@ -21686,6 +21686,9 @@
                     "minLength": 1,
                     "pattern": "^[A-Za-z0-9_-]+$",
                     "type": "string"
+                  },
+                  "withHandoff": {
+                    "type": "boolean"
                   }
                 },
                 "type": "object"

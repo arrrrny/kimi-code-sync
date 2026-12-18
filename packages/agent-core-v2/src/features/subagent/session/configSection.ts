@@ -10,6 +10,7 @@ import {
   type IConfigService,
 } from '#/app/config/config';
 import { registerConfigSection } from '#/app/config/configSectionContributions';
+import type { IAgentProfileService, SessionModelOverrideKind } from '#/agent/profile/profile';
 import type { Model } from '#/features/providerCatalog/catalog/model/catalog';
 import {
   defaultThinkingEffortForModel,
@@ -138,6 +139,14 @@ function normalizeSecondaryModelEntry(
   };
 }
 
+export const PRIMARY_SUBAGENT_MODEL_CHOICE = 'primary';
+
+export interface SubagentModelPool {
+  readonly models: Record<string, NormalizedSubagentModelEntry>;
+  readonly followMain?: boolean;
+  readonly rule?: string;
+}
+
 function normalizeSecondaryModelEntries(
   models: SecondaryModelConfig['models'],
 ): Record<string, NormalizedSubagentModelEntry> {
@@ -215,6 +224,8 @@ export function resolvePoolEntryThinking(
   return normalizeRequestedThinkingEffort(entry.effort) ?? defaultThinkingEffortForModel(modelSpec);
 }
 
+export const SECONDARY_MODEL_PRIMARY_MODEL_RESERVED_MESSAGE = `[secondary_model.models] key "${PRIMARY_SUBAGENT_MODEL_CHOICE}" is reserved. Rename the pool entry.`;
+
 export function subagentModelCandidates(pool: SubagentModelPool): string[] {
   const aliases = Object.keys(pool.models);
   return pool.followMain === true ? [INHERIT_SUBAGENT_MODEL, ...aliases] : aliases;
@@ -243,6 +254,15 @@ function usablePoolFromSection(
   if (Object.hasOwn(pool.models, INHERIT_SUBAGENT_MODEL)) {
     throw new Error2(ErrorCodes.CONFIG_INVALID, SECONDARY_MODEL_RESERVED_INHERIT_MESSAGE, {
       details: { section: SECONDARY_MODEL_SECTION, model: INHERIT_SUBAGENT_MODEL },
+    });
+  }
+  if (Object.hasOwn(pool.models, PRIMARY_SUBAGENT_MODEL_CHOICE)) {
+    throw new Error2(ErrorCodes.CONFIG_INVALID, SECONDARY_MODEL_PRIMARY_MODEL_RESERVED_MESSAGE, {
+      details: {
+        section: SECONDARY_MODEL_SECTION,
+        field: 'models',
+        model: PRIMARY_SUBAGENT_MODEL_CHOICE,
+      },
     });
   }
   if (subagentModelCandidates(pool).length === 0) {
@@ -346,15 +366,62 @@ export function assertModelSupportsConfiguredEffort(
   );
 }
 
-export type SubagentModelSource = 'inherited' | 'secondary_pool';
+export type SubagentModelSource = 'primary_override' | 'inherited' | 'secondary_pool';
 
 type SubagentBinding = { model: string; thinking: string; modelSource: SubagentModelSource };
+
+const INHERITED_SESSION_MODEL_OVERRIDE_KINDS: readonly SessionModelOverrideKind[] = [
+  'fallback',
+  'fallbackSecondary',
+  'substitute',
+];
+
+export function inheritFallbackOverrides(
+  target: IAgentProfileService,
+  source: IAgentProfileService,
+): void {
+  for (const kind of INHERITED_SESSION_MODEL_OVERRIDE_KINDS) {
+    target.setSessionModelOverride(kind, source.getSessionModelOverride(kind));
+  }
+}
 
 export function resolveSubagentBinding(
   config: IConfigService,
   modelCatalog: IProviderCatalogService,
   own: { modelAlias: string; thinkingLevel: string },
   requested?: string,
+  overrides?: { secondaryAlias?: string },
+): SubagentBinding {
+  const overrideAlias = overrides?.secondaryAlias;
+  if (overrideAlias !== undefined) {
+    return { model: overrideAlias, thinking: own.thinkingLevel, modelSource: 'secondary_pool' };
+  }
+  return bindSubagentModel(config, modelCatalog, own, requested, []);
+}
+
+export function resolveSubagentBindingWithPrimary(
+  config: IConfigService,
+  modelCatalog: IProviderCatalogService,
+  own: { modelAlias: string; thinkingLevel: string },
+  requested?: string,
+  overrides?: { secondaryAlias?: string },
+): SubagentBinding {
+  const overrideAlias = overrides?.secondaryAlias;
+  if (overrideAlias !== undefined) {
+    return { model: overrideAlias, thinking: own.thinkingLevel, modelSource: 'secondary_pool' };
+  }
+  if (requested === PRIMARY_SUBAGENT_MODEL_CHOICE) {
+    return { model: own.modelAlias, thinking: own.thinkingLevel, modelSource: 'primary_override' };
+  }
+  return bindSubagentModel(config, modelCatalog, own, requested, [PRIMARY_SUBAGENT_MODEL_CHOICE]);
+}
+
+function bindSubagentModel(
+  config: IConfigService,
+  modelCatalog: IProviderCatalogService,
+  own: { modelAlias: string; thinkingLevel: string },
+  requested: string | undefined,
+  extraChoices: readonly string[],
 ): SubagentBinding {
   const section = config.get<SecondaryModelConfig | null | undefined>(SECONDARY_MODEL_SECTION);
   const pool = usablePoolFromSection(section, modelCatalog);
@@ -373,8 +440,9 @@ export function resolveSubagentBinding(
     }
     return inherited;
   }
-  const available = subagentModelCandidates(pool);
-  const choice = requested ?? (available.length === 1 ? available[0] : undefined);
+  const candidates = subagentModelCandidates(pool);
+  const choice = requested ?? (candidates.length === 1 ? candidates[0] : undefined);
+  const available = [...candidates, ...extraChoices];
   if (choice === undefined) {
     throw new Error2(
       ErrorCodes.VALIDATION_FAILED,
@@ -405,6 +473,95 @@ export function resolveSubagentBinding(
     thinking: resolvePoolEntryThinking(entry, model.spec),
     modelSource: 'secondary_pool',
   };
+}
+
+export function exposesSubagentModelChoice(
+  config: IConfigService,
+  modelCatalog: IProviderCatalogService,
+): boolean {
+  const pool = resolveSubagentModelPool(config, modelCatalog);
+  return pool !== undefined && Object.keys(pool.models).length > 1;
+}
+
+export function buildSubagentModelDescriptions(
+  config: IConfigService,
+  modelCatalog: IProviderCatalogService,
+): string | undefined {
+  if (!exposesSubagentModelChoice(config, modelCatalog)) return undefined;
+  return poolDescriptionLines(resolveSubagentModelPool(config, modelCatalog)!).join('\n');
+}
+
+export function buildSubagentModelDescriptionsWithPrimary(
+  config: IConfigService,
+  modelCatalog: IProviderCatalogService,
+  callerModelAlias: string | undefined,
+): string | undefined {
+  const pool = resolveSubagentModelPool(config, modelCatalog);
+  if (pool === undefined) return undefined;
+  const primaryLabel =
+    callerModelAlias === undefined
+      ? PRIMARY_SUBAGENT_MODEL_CHOICE
+      : `${PRIMARY_SUBAGENT_MODEL_CHOICE} (= ${callerModelAlias})`;
+  return [
+    ...poolDescriptionLines(pool),
+    `- ${primaryLabel}: your current model and thinking level`,
+    "Pool entries don't inherit your thinking level.",
+  ].join('\n');
+}
+
+export function buildSubagentModelSummary(
+  config: IConfigService,
+  modelCatalog: IProviderCatalogService,
+): string | undefined {
+  if (!exposesSubagentModelChoice(config, modelCatalog)) return undefined;
+  const pool = resolveSubagentModelPool(config, modelCatalog)!;
+  return `Available models (pass via model): ${orderedPoolAliases(pool).join(', ')}.`;
+}
+
+function poolDescriptionLines(pool: SubagentModelPool): string[] {
+  const lines = ['Available models (pass via model):'];
+  for (const alias of orderedPoolAliases(pool)) {
+    lines.push(formatPoolLine(alias, pool.models[alias]!.description));
+  }
+  return lines;
+}
+
+function orderedPoolAliases(pool: SubagentModelPool): string[] {
+  return Object.keys(pool.models);
+}
+
+function formatPoolLine(label: string, description: string): string {
+  return description === '' ? `- ${label}` : `- ${label}: ${description}`;
+}
+
+export function stripSubagentModelParameter(
+  parameters: Record<string, unknown>,
+): Record<string, unknown> {
+  const properties = parameters['properties'];
+  if (!isPlainObject(properties) || !('model' in properties)) return parameters;
+  const nextProperties = { ...properties };
+  delete nextProperties['model'];
+  const next: Record<string, unknown> = { ...parameters, properties: nextProperties };
+  const required = parameters['required'];
+  if (Array.isArray(required) && required.includes('model')) {
+    next['required'] = required.filter((entry) => entry !== 'model');
+  }
+  return next;
+}
+
+export function stripSubagentForkParameter(
+  parameters: Record<string, unknown>,
+): Record<string, unknown> {
+  const properties = parameters['properties'];
+  if (!isPlainObject(properties) || !('fork' in properties)) return parameters;
+  const nextProperties = { ...properties };
+  delete nextProperties['fork'];
+  const next: Record<string, unknown> = { ...parameters, properties: nextProperties };
+  const required = parameters['required'];
+  if (Array.isArray(required) && required.includes('fork')) {
+    next['required'] = required.filter((entry) => entry !== 'fork');
+  }
+  return next;
 }
 
 export function wrapSubagentModelError(
