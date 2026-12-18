@@ -232,6 +232,7 @@ export type {
 } from './open-platform';
 
 export {
+  allocateProviderRegistryId,
   applyCustomRegistryEntries,
   applyCustomRegistryProvider,
   capabilitiesFromCustomEntry,
@@ -241,8 +242,15 @@ export {
   CUSTOM_REGISTRY_DEFAULT_MAX_CONTEXT,
   customRegistryReplacementKeys,
   fetchCustomRegistry,
+  findProviderRegistryId,
+  isReservedProviderId,
+  providerRegistryEnvMissingMessage,
+  providerRegistryIdOf,
   removeCustomRegistryEntries,
   removeCustomRegistryProvider,
+  resolveProviderRegistryApiKey,
+  syncProviderRegistryCredential,
+  withProviderRegistryCredential,
 } from './custom-registry';
 export type {
   CustomRegistryModelEntry,
@@ -250,8 +258,10 @@ export type {
   CustomRegistryProviderType,
   CustomRegistryRemoval,
   CustomRegistryReplacementKeys,
-  CustomRegistrySource,
+  CustomRegistryRequest,
+  CustomRegistryTarget,
   FetchCustomRegistryOptions,
+  ManagedKimiProviderRegistry,
 } from './custom-registry';
 
 export {
@@ -265,6 +275,7 @@ export type {
   ProviderCredentialReconciliation,
   ProviderCredentialUpdate,
   ProviderCredentialView,
+  ProviderRegistryCredentialView,
 } from './provider-credential';
 
 export {
@@ -324,3 +335,13 @@ export type { ModelsDevModelInfo } from './modelsDevCatalog';
 
 export type { OAuthTokenTransactionOptions } from './oauth-token-transaction';
 export { OAuthTokenTransaction } from './oauth-token-transaction';
+
+export {
+  CLIENT_CONFIGS_PATH,
+  RESOURCE_CONFIGS_PATH,
+  ClientConfigClient,
+} from './client-configs';
+export type {
+  ClientConfigEnvironment,
+  ClientConfigFetchOptions,
+} from './client-configs';

@@ -4,6 +4,12 @@ export interface ProviderCredentialView {
   readonly apiKeys?: unknown;
   readonly activeApiKeyId?: unknown;
   readonly oauth?: unknown;
+  readonly registry?: unknown;
+}
+
+export interface ProviderRegistryCredentialView {
+  readonly apiKey?: unknown;
+  readonly apiKeyEnv?: unknown;
 }
 
 export type DeclaredProviderCredential =
@@ -35,7 +41,12 @@ function activeInlineApiKey(provider: ProviderCredentialView): InlineApiKey | un
 export function declaredProviderCredential(
   provider: ProviderCredentialView,
   providerName: string,
+  registry?: ProviderRegistryCredentialView,
 ): DeclaredProviderCredential {
+  const registryId = nonEmptyString(provider.registry);
+  if (registryId !== undefined) {
+    return declaredRegistryCredential(provider, providerName, registryId, registry);
+  }
   const inline = activeInlineApiKey(provider);
   const apiKeyEnv = nonEmptyString(provider.apiKeyEnv);
   const hasOAuth = provider.oauth !== undefined;
@@ -58,6 +69,37 @@ export function declaredProviderCredential(
     };
   }
   if (inline !== undefined) return { kind: 'inline', apiKey: inline.key };
+  if (apiKeyEnv !== undefined) return { kind: 'env', apiKeyEnv };
+  return { kind: 'none' };
+}
+
+function declaredRegistryCredential(
+  provider: ProviderCredentialView,
+  providerName: string,
+  registryId: string,
+  registry: ProviderRegistryCredentialView | undefined,
+): DeclaredProviderCredential {
+  if (provider.oauth !== undefined) {
+    return {
+      kind: 'conflict',
+      message: `Provider "${providerName}" belongs to provider registry "${registryId}" and must not set oauth in config.toml. Set the credential on [provider_registries.${registryId}] instead.`,
+    };
+  }
+  if (registry === undefined) {
+    return {
+      kind: 'conflict',
+      message: `Provider "${providerName}" references provider registry "${registryId}", which is not configured in config.toml.`,
+    };
+  }
+  const apiKey = nonEmptyString(registry.apiKey);
+  const apiKeyEnv = nonEmptyString(registry.apiKeyEnv);
+  if (apiKey !== undefined && apiKeyEnv !== undefined) {
+    return {
+      kind: 'conflict',
+      message: credentialConflictMessage('Provider registry', registryId, 'apiKey', 'apiKeyEnv'),
+    };
+  }
+  if (apiKey !== undefined) return { kind: 'inline', apiKey };
   if (apiKeyEnv !== undefined) return { kind: 'env', apiKeyEnv };
   return { kind: 'none' };
 }

@@ -24,8 +24,15 @@ import {
   type ModelsSection,
 } from '#/features/providerCatalog/catalog/model/model';
 import type { ThinkingConfig } from '#/features/providerCatalog/catalog/model/thinking';
-import type { OAuthRef, ProviderConfig, ProvidersSection } from '#/features/providerCatalog/catalog/provider/provider';
+import type {
+  OAuthRef,
+  ProviderConfig,
+  ProviderRegistriesSection,
+  ProviderRegistryConfig,
+  ProvidersSection,
+} from '#/features/providerCatalog/catalog/provider/provider';
 import { ProtocolSchema } from '#/features/providerCatalog/catalog/protocol/protocol';
+import { ProviderRegistryConfigSchema } from '#/features/providerCatalog/config/providerRegistryConfig';
 
 export const PROVIDERS_SECTION = 'providers';
 
@@ -67,6 +74,7 @@ export const ProviderConfigSchema = z.object({
   oauth: OAuthRefSchema.optional(),
   env: StringRecordSchema.optional(),
   source: z.record(z.string(), z.unknown()).optional(),
+  registry: z.string().optional(),
   freeModelsOnly: z.boolean().optional(),
 });
 
@@ -162,15 +170,22 @@ function apiKeysToToml(value: unknown, rawValue: unknown): unknown {
   return out;
 }
 
-export const providersToToml = (value: unknown, rawSnake: unknown): unknown => {
+function entriesToToml(
+  value: unknown,
+  rawSnake: unknown,
+  entryToToml: (entry: Record<string, unknown>, rawEntry: unknown) => Record<string, unknown>,
+): unknown {
   if (!isPlainObject(value)) return value;
   const rawSub = cloneRecord(rawSnake);
   const out: Record<string, unknown> = {};
   for (const [name, entry] of Object.entries(value)) {
-    out[name] = isPlainObject(entry) ? providerEntryToToml(entry, rawSub[name]) : entry;
+    out[name] = isPlainObject(entry) ? entryToToml(entry, rawSub[name]) : entry;
   }
   return out;
-};
+}
+
+export const providersToToml = (value: unknown, rawSnake: unknown): unknown =>
+  entriesToToml(value, rawSnake, providerEntryToToml);
 
 function providerEntryToToml(
   provider: Record<string, unknown>,
@@ -200,6 +215,7 @@ const PROVIDER_CREDENTIAL_FIELDS = [
   'apiKeyEnv',
   'searchUrl',
   'feedbackUrl',
+  'registry',
 ] as const;
 
 registerConfigSection(PROVIDERS_SECTION, ProvidersSectionSchema, {
@@ -208,6 +224,53 @@ registerConfigSection(PROVIDERS_SECTION, ProvidersSectionSchema, {
   stripEnv: stripProvidersEnv,
   fromToml: providersFromToml,
   toToml: providersToToml,
+});
+
+export const PROVIDER_REGISTRIES_SECTION = 'providerRegistries';
+
+export { ProviderRegistryConfigSchema };
+
+export const ProviderRegistriesSectionSchema = z.record(z.string(), ProviderRegistryConfigSchema);
+
+type _AssertProviderRegistryConfig = AssertExact<
+  Equal<z.infer<typeof ProviderRegistryConfigSchema>, ProviderRegistryConfig>
+>;
+type _AssertProviderRegistriesSection = AssertExact<
+  Equal<z.infer<typeof ProviderRegistriesSectionSchema>, ProviderRegistriesSection>
+>;
+
+const PROVIDER_REGISTRY_OPTIONAL_FIELDS = ['apiKey', 'apiKeyEnv', 'exclude'] as const;
+
+export const providerRegistriesFromToml = (rawSnake: unknown): unknown => {
+  if (!isPlainObject(rawSnake)) return rawSnake;
+  const out: Record<string, unknown> = {};
+  for (const [id, entry] of Object.entries(rawSnake)) {
+    out[id] = isPlainObject(entry) ? transformPlainObject(entry) : entry;
+  }
+  return out;
+};
+
+export const providerRegistriesToToml = (value: unknown, rawSnake: unknown): unknown =>
+  entriesToToml(value, rawSnake, providerRegistryEntryToToml);
+
+function providerRegistryEntryToToml(
+  registry: Record<string, unknown>,
+  rawRegistry: unknown,
+): Record<string, unknown> {
+  const out = cloneRecord(rawRegistry);
+  for (const key of PROVIDER_REGISTRY_OPTIONAL_FIELDS) {
+    if (registry[key] === undefined) delete out[camelToSnake(key)];
+  }
+  for (const [key, field] of Object.entries(registry)) {
+    setDefined(out, camelToSnake(key), field);
+  }
+  return out;
+}
+
+registerConfigSection(PROVIDER_REGISTRIES_SECTION, ProviderRegistriesSectionSchema, {
+  defaultValue: {},
+  fromToml: providerRegistriesFromToml,
+  toToml: providerRegistriesToToml,
 });
 
 export const MODELS_SECTION = 'models';

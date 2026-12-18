@@ -128,7 +128,6 @@ describe('refreshAllProviderModels', () => {
 
   it('can refresh only the managed OAuth provider without fetching third-party registries', async () => {
     const baseUrl = 'https://api.example.test/coding/v1';
-    const registryUrl = 'https://registry.example.test/v1/models/api.json';
     const config: KimiConfig = {
       providers: {
         [KIMI_CODE_PROVIDER_NAME]: {
@@ -144,7 +143,7 @@ describe('refreshAllProviderModels', () => {
           type: 'openai',
           baseUrl: 'https://custom.example.test/v1',
           apiKey: 'sk-test-token',
-          source: { kind: 'apiJson', url: registryUrl, apiKey: 'sk-test-token' },
+          registry: 'example',
         },
       },
       models: {
@@ -228,18 +227,19 @@ describe('refreshAllProviderModels', () => {
       displayName: 'My Reasoner',
     };
     const host = makeRefreshHost({
+      providerRegistries: { example: { url: registryUrl, apiKey: 'sk-test-token' } },
       providers: {
         [providerId]: {
           type: 'openai',
           baseUrl: 'https://api.example.test/v1',
           apiKey: 'sk-test-token',
-          source: { kind: 'apiJson', url: registryUrl, apiKey: 'sk-test-token' },
+          registry: 'example',
         },
         [siblingProviderId]: {
           type: 'anthropic',
           baseUrl: 'https://messages.example.test',
           apiKey: 'sk-test-token',
-          source: { kind: 'apiJson', url: registryUrl, apiKey: 'sk-test-token' },
+          registry: 'example',
         },
       },
       models: {
@@ -350,14 +350,14 @@ describe('refreshAllProviderModels', () => {
   it('adds custom-registry providers that appear under an existing source URL', async () => {
     const registryUrl = 'https://registry.example.test/v1/models/api.json';
     const apiKey = 'sk-test-token';
-    const source = { kind: 'apiJson', url: registryUrl, apiKey };
     const host = makeRefreshHost({
+      providerRegistries: { example: { url: registryUrl, apiKey: apiKey } },
       providers: {
         a: {
           type: 'openai',
           baseUrl: 'https://a.example.test/v1',
           apiKey,
-          source,
+          registry: 'example',
         },
       },
       models: {
@@ -422,7 +422,7 @@ describe('refreshAllProviderModels', () => {
       type: 'openai',
       baseUrl: 'https://b.example.test/v1',
       apiKey,
-      source,
+      registry: 'example',
     });
     expect(host.current().models?.['b/m1']).toEqual({
       provider: 'b',
@@ -436,20 +436,20 @@ describe('refreshAllProviderModels', () => {
   it('removes custom-registry providers that disappear from an existing source URL', async () => {
     const registryUrl = 'https://registry.example.test/v1/models/api.json';
     const apiKey = 'sk-test-token';
-    const source = { kind: 'apiJson', url: registryUrl, apiKey };
     const host = makeRefreshHost({
+      providerRegistries: { example: { url: registryUrl, apiKey: apiKey } },
       providers: {
         a: {
           type: 'openai',
           baseUrl: 'https://a.example.test/v1',
           apiKey,
-          source,
+          registry: 'example',
         },
         b: {
           type: 'openai',
           baseUrl: 'https://b.example.test/v1',
           apiKey,
-          source,
+          registry: 'example',
         },
       },
       models: {
@@ -526,23 +526,22 @@ describe('refreshAllProviderModels', () => {
     expect(host.current().thinking).toBeUndefined();
   });
 
-  it('coalesces duplicate custom-registry source URLs without reporting config-only changes', async () => {
+  it('refreshes providers bound to one provider registry without reporting config-only changes', async () => {
     const registryUrl = 'https://registry.example.test/v1/models/api.json';
-    const oldSource = { kind: 'apiJson', url: registryUrl, apiKey: 'sk-old-token' };
-    const newSource = { kind: 'apiJson', url: registryUrl, apiKey: 'sk-new-token' };
     const host = makeRefreshHost({
+      providerRegistries: { example: { url: registryUrl, apiKey: 'sk-new-token' } },
       providers: {
         a: {
           type: 'openai',
           baseUrl: 'https://a.example.test/v1',
           apiKey: 'sk-old-token',
-          source: oldSource,
+          registry: 'example',
         },
         b: {
           type: 'openai',
           baseUrl: 'https://b.example.test/v1',
           apiKey: 'sk-new-token',
-          source: newSource,
+          registry: 'example',
         },
       },
       models: {
@@ -566,14 +565,7 @@ describe('refreshAllProviderModels', () => {
 
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(registryUrl);
-      const authorization = new Headers(init?.headers).get('authorization');
-      if (authorization === 'Bearer sk-old-token') {
-        return new Response(JSON.stringify({ message: 'expired token' }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      expect(authorization).toBe('Bearer sk-new-token');
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-new-token');
       return new Response(
         JSON.stringify({
           a: {
@@ -604,21 +596,9 @@ describe('refreshAllProviderModels', () => {
     });
 
     expect(result.failed).toEqual([]);
-    expect(result.unchanged).toEqual(['a']);
-    expect(result.changed).toEqual([
-      {
-        providerId: 'b',
-        providerName: 'Provider B',
-        added: 1,
-        removed: 0,
-      },
-    ]);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(host.removeProvider).toHaveBeenCalledWith('a');
-    expect(host.removeProvider).toHaveBeenCalledWith('b');
-    expect(host.setConfig).toHaveBeenCalledTimes(1);
-    expect(host.current().providers['a']?.source).toEqual(newSource);
-    expect(host.current().providers['b']?.source).toEqual(newSource);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(host.current().providers['a']?.registry).toBe('example');
+    expect(host.current().providers['b']?.registry).toBe('example');
     expect(host.current().providers['a']?.apiKey).toBe('sk-new-token');
     expect(host.current().providers['b']?.apiKey).toBe('sk-new-token');
     expect(host.current().models?.['b/m2']).toEqual({
@@ -645,12 +625,13 @@ describe('refreshAllProviderModels', () => {
       displayName: 'My Reasoner',
     };
     const host = makeRefreshHost({
+      providerRegistries: { example: { url: registryUrl, apiKey: 'sk-test-token' } },
       providers: {
         [providerId]: {
           type: 'openai',
           baseUrl: 'https://api.example.test/v1',
           apiKey: 'sk-test-token',
-          source: { kind: 'apiJson', url: registryUrl, apiKey: 'sk-test-token' },
+          registry: 'example',
         },
       },
       models: {
@@ -1193,12 +1174,13 @@ describe('refreshAllProviderModels', () => {
     vi.stubEnv('KIMI_CODE_BASE_URL', baseUrl);
     const registryUrl = 'https://registry.example.test/v1/models/api.json';
     const host = makeRefreshHost({
+      providerRegistries: { example: { url: registryUrl, apiKey: 'sk-test-token' } },
       providers: {
         custom: {
           type: 'kimi',
           baseUrl,
           apiKey: 'sk-test-token',
-          source: { kind: 'apiJson', url: registryUrl, apiKey: 'sk-test-token' },
+          registry: 'example',
         },
       },
       models: {

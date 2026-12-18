@@ -10,9 +10,21 @@ import {
   ExperimentalBucketSchema as CoreExperimentalBucketSchema,
   ExperimentalConfigSchema as CoreExperimentalConfigSchema,
 } from '@moonshot-ai/agent-core-v2/app/flag/experimentalConfig';
+import { AutoReviewConfigSchema as CoreAutoReviewConfigSchema } from '@moonshot-ai/agent-core-v2/features/autoReview/autoReviewConfig';
 import { HookDefSchema } from '@moonshot-ai/agent-core-v2/features/externalHooks/hookConfig';
 import { ProtocolSchema } from '@moonshot-ai/agent-core-v2/features/providerCatalog/catalog/protocol/protocol';
+import { ProviderRegistryConfigSchema } from '@moonshot-ai/agent-core-v2/features/providerCatalog/config/providerRegistryConfig';
 import { EnvironmentsSectionSchema } from '@moonshot-ai/agent-core-v2/remote/declaration/remoteEnvironmentDeclaration';
+import {
+  SecondaryModelConfigPatchSchema,
+  SecondaryModelConfigSchema,
+  SecondaryModelEntryObjectSchema,
+  SecondaryModelEntrySchema,
+  type SecondaryModelConfig,
+  type SecondaryModelConfigPatch,
+  type SecondaryModelEntry,
+  type SecondaryModelEntryObject,
+} from '@moonshot-ai/agent-core-v2/features/subagent/session/secondaryModelSchema';
 import { z } from 'zod';
 
 import { ErrorCodes, KimiError } from '#/errors';
@@ -64,10 +76,13 @@ export const ProviderConfigSchema = z.object({
   oauth: OAuthRefSchema.optional(),
   env: StringRecordSchema.optional(),
   customHeaders: StringRecordSchema.optional(),
+  registry: z.string().optional(),
   source: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type ProviderConfig = z.infer<typeof ProviderConfigSchema>;
+
+export type ProviderRegistryConfig = z.infer<typeof ProviderRegistryConfigSchema>;
 
 const ModelUpgradeSchema = z.object({
   model: z.string().min(1),
@@ -111,14 +126,20 @@ export const ModelAliasSchema = ModelAliasBaseSchema.extend({
 
 export type ModelAlias = z.infer<typeof ModelAliasSchema>;
 
-export const SecondaryModelConfigSchema = z.object({
-  model: z.string().min(1).optional(),
-  defaultModel: z.string().min(1).optional(),
-  models: z.record(z.string(), z.string()).optional(),
-  defaultEffort: z.string().optional(),
-});
+export {
+  SecondaryModelConfigPatchSchema,
+  SecondaryModelConfigSchema,
+  SecondaryModelEntryObjectSchema,
+  SecondaryModelEntrySchema,
+  type SecondaryModelConfig,
+  type SecondaryModelConfigPatch,
+  type SecondaryModelEntry,
+  type SecondaryModelEntryObject,
+};
 
-export type SecondaryModelConfig = z.infer<typeof SecondaryModelConfigSchema>;
+export const AutoReviewConfigSchema = CoreAutoReviewConfigSchema;
+
+export type AutoReviewConfig = z.infer<typeof AutoReviewConfigSchema>;
 
 export const SubstituteModelConfigSchema = z.object({
   defaultModel: z.string().min(1).optional(),
@@ -321,6 +342,7 @@ const sessionModeFields = {
 
 export const KimiConfigSchema = z.object({
   providers: z.record(z.string(), ProviderConfigSchema).default({}),
+  providerRegistries: z.record(z.string(), ProviderRegistryConfigSchema).optional(),
   defaultProvider: z.string().optional(),
   defaultModel: z.string().optional(),
   models: z.record(z.string(), ModelAliasSchema).optional(),
@@ -336,6 +358,7 @@ export const KimiConfigSchema = z.object({
   background: BackgroundConfigSchema.optional(),
   subagent: SubagentConfigSchema.optional(),
   secondaryModel: SecondaryModelConfigSchema.optional(),
+  autoReview: AutoReviewConfigSchema.optional(),
   substituteModel: SubstituteModelConfigSchema.optional(),
   visualModel: VisualModelConfigSchema.optional(),
   compactionModel: CompactionModelConfigSchema.optional(),
@@ -360,7 +383,7 @@ const PermissionConfigPatchSchema = PermissionConfigSchema.partial();
 const LoopControlPatchSchema = LoopControlSchema.partial();
 const BackgroundConfigPatchSchema = BackgroundConfigSchema.partial();
 const SubagentConfigPatchSchema = SubagentConfigSchema.partial();
-const SecondaryModelConfigPatchSchema = SecondaryModelConfigSchema.partial();
+const AutoReviewConfigPatchSchema = AutoReviewConfigSchema.partial();
 const SubstituteModelConfigPatchSchema = SubstituteModelConfigSchema.partial();
 const VisualModelConfigPatchSchema = VisualModelConfigSchema.partial();
 const CompactionModelConfigPatchSchema = CompactionModelConfigSchema.partial();
@@ -378,6 +401,7 @@ const ServicesConfigPatchSchema = z.object({
 export const KimiConfigPatchSchema = z
   .object({
     providers: z.record(z.string(), ProviderConfigPatchSchema).optional(),
+    providerRegistries: z.record(z.string(), ProviderRegistryConfigSchema.partial()).optional(),
     defaultProvider: z.string().optional(),
     defaultModel: z.string().optional(),
     models: z.record(z.string(), ModelAliasPatchSchema).optional(),
@@ -392,7 +416,8 @@ export const KimiConfigPatchSchema = z
     loopControl: LoopControlPatchSchema.optional(),
     background: BackgroundConfigPatchSchema.optional(),
     subagent: SubagentConfigPatchSchema.optional(),
-    secondaryModel: SecondaryModelConfigPatchSchema.optional(),
+    secondaryModel: SecondaryModelConfigPatchSchema.nullable().optional(),
+    autoReview: AutoReviewConfigPatchSchema.optional(),
     substituteModel: SubstituteModelConfigPatchSchema.optional(),
     visualModel: VisualModelConfigPatchSchema.optional(),
     compactionModel: CompactionModelConfigPatchSchema.optional(),

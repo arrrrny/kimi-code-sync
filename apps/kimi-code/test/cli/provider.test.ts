@@ -267,7 +267,7 @@ const CATALOG_BODY = {
 };
 
 describe('kimi provider add', () => {
-  it('imports providers and models from a custom registry, persisting source on each provider', async () => {
+  it('imports providers and models from a custom registry, storing the key on the provider registry with a copy on each provider', async () => {
     serveCatalog();
     const { harness, current } = await makeRegistryHarness({ providers: {} } as KimiConfig);
     const { deps, stdout, stderr, exitCodes } = makeDeps(harness);
@@ -287,10 +287,9 @@ describe('kimi provider add', () => {
     expect(kohub.type).toBe('anthropic');
     expect(kohub.baseUrl).toBe('https://registry.example.test');
     expect(kohub.apiKey).toBe('sk-test-token');
-    expect(kohub.source).toEqual({
-      kind: 'apiJson',
-      url: REGISTRY_URL,
-      apiKey: 'sk-test-token',
+    expect(kohub.registry).toBe('registry-example-test');
+    expect(finalConfig.providerRegistries).toEqual({
+      'registry-example-test': { url: REGISTRY_URL, apiKey: 'sk-test-token' },
     });
 
     expect(finalConfig.models?.['kohub/claude-opus-4-7']).toMatchObject({
@@ -311,18 +310,17 @@ describe('kimi provider add', () => {
   it('persists registry removals and clears dangling defaults', async () => {
     serveCatalog();
     const initial: KimiConfig = {
+      providerRegistries: { reg: { url: REGISTRY_URL, apiKey: 'old' } },
       providers: {
         kohub: {
           type: 'anthropic',
           baseUrl: 'https://registry.example.test',
-          apiKey: 'old',
-          source: { kind: 'apiJson', url: REGISTRY_URL, apiKey: 'old' },
+          registry: 'reg',
         },
         gone: {
           type: 'openai',
           baseUrl: 'https://registry.example.test/gone',
-          apiKey: 'old',
-          source: { kind: 'apiJson', url: REGISTRY_URL, apiKey: 'old' },
+          registry: 'reg',
         },
       },
       models: {
@@ -360,12 +358,12 @@ describe('kimi provider add', () => {
   it('does not change the config when the registry has no usable providers', async () => {
     serveCatalog({});
     const initial: KimiConfig = {
+      providerRegistries: { reg: { url: REGISTRY_URL, apiKey: 'sk-old' } },
       providers: {
         kohub: {
           type: 'openai',
           baseUrl: 'https://registry.example.test/v1',
-          apiKey: 'sk-old',
-          source: { kind: 'apiJson', url: REGISTRY_URL, apiKey: 'sk-old' },
+          registry: 'reg',
         },
       },
       models: {
@@ -398,12 +396,12 @@ describe('kimi provider add', () => {
   it('reuses the stored registry key when a re-import passes no key', async () => {
     serveCatalog();
     const initial: KimiConfig = {
+      providerRegistries: { reg: { url: REGISTRY_URL, apiKey: 'sk-stored' } },
       providers: {
         kohub: {
           type: 'anthropic',
           baseUrl: 'https://registry.example.test',
-          apiKey: 'sk-stored',
-          source: { kind: 'apiJson', url: REGISTRY_URL, apiKey: 'sk-stored' },
+          registry: 'reg',
         },
       },
     } as unknown as KimiConfig;
@@ -458,12 +456,12 @@ describe('kimi provider remove', () => {
 
 describe('kimi provider list', () => {
   const config: KimiConfig = {
+    providerRegistries: { reg: { url: REGISTRY_URL, apiKey: 'k' } },
     providers: {
       kohub: {
         type: 'anthropic',
         baseUrl: 'https://x',
-        apiKey: 'k',
-        source: { kind: 'apiJson', url: REGISTRY_URL, apiKey: 'k' },
+        registry: 'reg',
       },
       'managed:kimi-code': {
         type: 'kimi',
