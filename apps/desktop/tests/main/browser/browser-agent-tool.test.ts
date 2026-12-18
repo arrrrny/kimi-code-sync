@@ -116,9 +116,21 @@ async function agentOf(session: Session, agentId = 'main', dynamic = true): Prom
   const lifecycle = session.accessor.get(IAgentLifecycleService);
   if (lifecycle.handleOf(agentId) === undefined) await lifecycle.create({ agentId });
   const agent = lifecycle.handleOf(agentId)!;
+  const capabilities = agent.accessor.get(IAgentProfileService).getModelCapabilities();
   vi.spyOn(agent.accessor.get(IAgentProfileService), 'getModelCapabilities').mockReturnValue({
     image_in: true, video_in: false, audio_in: false, thinking: false, tool_use: true,
     max_context_tokens: 128000, dynamically_loaded_tools: dynamic,
+  });
+  vi.spyOn(agent.accessor.get(IAgentLoopService), 'resolveModelContext').mockReturnValue({
+    modelAlias: 'mock-model',
+    model: { provider: 'mock', name: 'mock-model', capability: capabilities, maxContextSize: 128000 },
+    maxOutputSize: undefined,
+    alwaysThinking: undefined,
+    thinkingLevel: 'off',
+    reservedContextSize: undefined,
+    compactionTriggerRatio: undefined,
+    compactionTokenBudget: undefined,
+    compactionMaxAttempts: undefined,
   });
   await agent.accessor.get(IAgentMcpService).waitForInitialLoad();
   return agent;
