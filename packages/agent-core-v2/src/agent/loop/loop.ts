@@ -298,6 +298,7 @@ export interface IAgentLoopService extends EffectiveProfileReader {
 
   cancel(target?: LoopCancelTarget, reason?: unknown, options?: LoopCancelOptions): boolean;
 
+  cancelFromUser(turnId?: number): void;
   detachTool(task: LoopDetachedTask, text?: string): void;
 
   suppressTaskNotifications(taskIds: readonly string[]): void;

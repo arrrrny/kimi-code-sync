@@ -10,6 +10,7 @@ import { SyncDescriptor } from '#/_base/di/descriptors';
 import { DisposableStore } from '#/_base/di/lifecycle';
 import { TestInstantiationService } from '#/_base/di/test';
 import { IAgentLoopService } from '#/agent/loop/loop';
+import { IAgentProfileService } from '#/agent/profile/profile';
 import { IAgentPermissionModeService } from '#/agent/permissionMode/permissionMode';
 import type { PermissionMode } from '#/agent/permissionPolicy/types';
 import type { AgentContext } from '#/agent/agentContext/agentContext';
@@ -225,6 +226,10 @@ describe('TowerSpawnOp', () => {
           }),
         })),
     } as unknown as IAgentToolExecutorService);
+    ix.stub(IAgentProfileService, {
+      data: () => ({ profileName: 'agent', modelAlias: callerModelAlias, thinkingLevel: 'off' }),
+      getSessionModelOverride: () => undefined,
+    } as unknown as IAgentProfileService);
     ix.stub(IAgentLoopService, {
       data: () => ({ profileName: 'agent', modelAlias: callerModelAlias, thinkingLevel: 'off' }),
     } as unknown as IAgentLoopService);
@@ -261,7 +266,7 @@ describe('TowerSpawnOp', () => {
       id: 'call_spawn',
       name: 'TowerSpawn',
       arguments: JSON.stringify(args),
-    }, { origin: 'loop', turnId: 0 });
+    }, { turnId: 0, origin: 'loop' });
     const response: ToolExecutionResponse = await lastHandler;
     return {
       output: response.content.every((part) => part.type === 'text')
@@ -308,8 +313,7 @@ describe('TowerSpawnOp', () => {
     const properties = () =>
       tool.parameters['properties'] as Record<string, { type?: string; enum?: unknown }>;
 
-    expect(properties()['model']?.type).toBe('string');
-    expect(properties()['model']?.enum).toBeUndefined();
+    expect(properties()).not.toHaveProperty('model');
     expect(tool.description).not.toContain('Available models');
 
     secondaryModel = {
@@ -318,12 +322,19 @@ describe('TowerSpawnOp', () => {
 
     expect(properties()['model']?.type).toBe('string');
     expect(properties()['model']?.enum).toBeUndefined();
+    expect(tool.description).toContain('Available models (pass via model):');
+    expect(tool.description).toContain('- cheap/fast: fast and cheap');
+    expect(tool.description).toContain('- smart/slow: careful and thorough');
+    expect(tool.description).toContain('- primary (= kimi-code): your current model and thinking level');
+
+    secondaryModel = undefined;
+    expect(properties()).not.toHaveProperty('model');
     expect(tool.description).not.toContain('Available models');
 
     secondaryModel = { models: { 'cheap/fast': '' } };
     expect(properties()['model']?.type).toBe('string');
-    expect(properties()['model']?.enum).toBeUndefined();
-    expect(tool.description).not.toContain('Available models');
+    expect(tool.description).toContain('- cheap/fast');
+    expect(tool.description).toContain('- primary (= kimi-code): your current model and thinking level');
   });
 
   it('refuses when tower mode is not active', async () => {
@@ -1013,7 +1024,7 @@ describe('TowerSpawnOp', () => {
 
     expect(result.isError).toBe(true);
     expect(result.output).toContain(
-      'The model parameter is required because multiple subagent models are configured. Available models: cheap/fast, smart/slow.',
+      'The model parameter is required because multiple subagent models are configured. Available models: cheap/fast, smart/slow, primary.',
     );
     await expectNoWorkerSpawnSideEffects();
   });
@@ -1028,7 +1039,7 @@ describe('TowerSpawnOp', () => {
 
     expect(result.isError).toBe(true);
     expect(result.output).toContain(
-      'Invalid model "other/valid". Available models: cheap/fast, smart/slow.',
+      'Invalid model "other/valid". Available models: cheap/fast, smart/slow, primary.',
     );
     await expectNoWorkerSpawnSideEffects();
   });
@@ -1060,22 +1071,37 @@ describe('TowerSpawnOp', () => {
 
       expect(result.isError).toBe(true);
       expect(result.output).toContain(
-        `Invalid model "${model}": no [secondary_model] pool is configured`,
+        'Invalid args for tool "TowerSpawn": must NOT have additional property \'model\'',
       );
       await expectNoWorkerSpawnSideEffects();
     },
   );
 
-  it('rejects an alias outside the pool before any spawn side effect', async () => {
+  it('accepts the explicit primary choice alongside a secondary pool', async () => {
     secondaryModel = {
       models: { 'cheap/fast': 'fast and cheap', 'smart/slow': 'careful and thorough' },
     };
 
     const result = await execute({ ...WORKER_ARGS, model: 'primary' });
 
+    expect(result.isError).toBeUndefined();
+    expect(result.output).toContain('model: kimi-code');
+    expect(createAgent).toHaveBeenCalledWith({
+      binding: { profile: 'tower-worker', model: 'kimi-code', thinking: 'off' },
+      labels: { parentAgentId: 'main' },
+    });
+  });
+
+  it('rejects an alias outside the pool before any spawn side effect', async () => {
+    secondaryModel = {
+      models: { 'cheap/fast': 'fast and cheap', 'smart/slow': 'careful and thorough' },
+    };
+
+    const result = await execute({ ...WORKER_ARGS, model: 'ghost/model' });
+
     expect(result.isError).toBe(true);
     expect(result.output).toContain(
-      'Invalid model "primary". Available models: cheap/fast, smart/slow.',
+      'Invalid model "ghost/model". Available models: cheap/fast, smart/slow, primary.',
     );
     await expectNoWorkerSpawnSideEffects();
   });
@@ -1469,9 +1495,8 @@ describe('TowerSpawnOp', () => {
     expect(prompt).toContain("# The author's own account");
     expect(prompt).toContain('Rewrote the intro; tone kept friendly, internals left out.');
     expect(prompt).toContain('1. Intent');
-    expect(prompt).toContain('findings (string — Markdown body of ## Findings, NOT an array');
-    expect(prompt).toContain('checks (optional string[]');
-    expect(prompt).toContain('decision (string — Markdown body of ## Decision');
+    expect(prompt).toContain('TowerReview: { target: "feat/docs-polish"');
+    expect(prompt).toContain('findings, checks, decision');
     expect(prompt).toContain('Standard review-result notifications are stored automatically');
     expect(prompt).not.toContain('Notify the author with TowerSend');
   });

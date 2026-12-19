@@ -94,6 +94,7 @@ import type {
   AutoReviewAncestryRecorded,
   AutoReviewCompleted,
 } from '@moonshot-ai/agent-core-v2/features/autoReview/autoReviewEvents';
+import type { SqueezeModelDecided } from '@moonshot-ai/agent-core-v2/features/compaction/squeezeForkOps';
 import type { SwarmModeEnter, SwarmModeExit } from '@moonshot-ai/agent-core-v2/features/swarm/swarmOps';
 import type { TowerModeEnter, TowerModeExit } from '@moonshot-ai/agent-core-v2/features/tower/towerOps';
 import type { ToolsUpdateStore } from '@moonshot-ai/agent-core-v2/features/todo/todoOps';
@@ -218,6 +219,7 @@ export type AgentRecord =
   | WireRecordOf<'prompt.completed', PromptCompleted>
   | WireRecordOf<'prompt.steered', PromptSteered>
   | WireRecordOf<'environment.set_binding', EnvironmentSetBinding>
+  | WireRecordOf<'squeeze_model.decided', SqueezeModelDecided>
   | WireRecordOf<'subagent.cancelled', SubagentCancelled>
   | WireRecordOf<'subagent.completed', SubagentCompleted>
   | WireRecordOf<'subagent.failed', SubagentFailed>

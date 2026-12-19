@@ -251,6 +251,10 @@ class FakeLoopService extends StubEffectiveProfileReader implements IAgentLoopSe
   readonly requester = {} as IAgentLoopService['requester'];
   readonly hasPersistedState = false;
 
+  requesterForModel(): IAgentLoopService['requester'] {
+    return this.requester;
+  }
+
   resolveMaxOutputTokens(): undefined {
     return undefined;
   }
@@ -339,6 +343,10 @@ class FakeLoopService extends StubEffectiveProfileReader implements IAgentLoopSe
     throw new Error('unused in this suite');
   }
 
+  cancelFromUser(): never {
+    throw new Error('unused in this suite');
+  }
+
   detachTool(): void {}
 
   suppressTaskNotifications(): void {}
@@ -362,7 +370,6 @@ class FakeLoopService extends StubEffectiveProfileReader implements IAgentLoopSe
   }
 
   abortTool(): void {}
-
   snapshot(): LoopSnapshot {
     return {
       state: 'idle',
