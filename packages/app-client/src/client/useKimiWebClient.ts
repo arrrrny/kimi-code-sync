@@ -2,7 +2,7 @@
 import { computed, h, ref, watch, watchEffect, type Component } from 'vue';
 import { formatDuration as formatTaskDuration } from '@moonshot-ai/app-core/lib';
 import { getClientApi } from './api';
-import { t } from './deps';
+import { t, clientLocale } from './deps';
 import { notifySessionDeleted, notifySessionDestroyed, notifyWorkspaceDestroyed } from './sessionLifecycle';
 import { traceKeyEvent } from '../lib/trace';
 import { dismissToastByKey, nextToastKey, onToast, toast, toastReplaceRevision } from './toast';
@@ -1135,11 +1135,7 @@ function toUiTask(task: AppTask): TaskItem {
   } else if (task.completedAt && task.startedAt) {
     durationMs = new Date(task.completedAt).getTime() - new Date(task.startedAt).getTime();
     timing = t('tasks.timingDone', {
-      time: formatTaskDuration(durationMs, {
-        h: t('status.timeUnitHour'),
-        m: t('status.timeUnitMinute'),
-        s: t('status.timeUnitSecond'),
-      }),
+      time: formatTaskDuration(durationMs, clientLocale()),
     });
   } else {
     timing = task.status;
@@ -1311,10 +1307,10 @@ function unechoedOptimisticMessages(sid: string): AppMessage[] {
 }
 
 function pruneEchoedPrompts(sid: string): void {
+  const prompts = promptStore();
+  if (prompts.hasHeldFirstPrompt(sid)) promptPipeline.syncWorktreeHold(sid);
   const unechoed = unechoedOptimisticMessages(sid);
-  if (unechoed.length !== (promptStore().optimisticMessagesBySession[sid]?.length ?? 0)) {
-    promptStore().setOptimisticMessages(sid, unechoed);
-  }
+  if (unechoed.length !== (prompts.optimisticMessagesBySession[sid]?.length ?? 0)) prompts.setOptimisticMessages(sid, unechoed);
 }
 
 function pendingTranscriptOptimisticMessages(sid: string): AppMessage[] {

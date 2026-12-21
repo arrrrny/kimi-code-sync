@@ -171,7 +171,7 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
   private readonly requesterExecution = createLlmRequesterExecution();
   private readonly observer: AgentLoopRequestObserver;
   private readonly requestMetadata: RequestMetadataTracker;
-  private readonly suppressedTaskNotifications = new Set<string>();
+  private readonly suppressedTaskNotifications = new Map<string, 'live' | 'persistent'>();
   private readonly suspensionBarriers = new Set<LoopSuspensionBarrier>();
   private taskReconciliation: Promise<void> | undefined;
   readonly loop: Loop;
@@ -225,6 +225,7 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
         this.notify(entry);
       },
       isSuppressed: (taskId) => this.suppressedTaskNotifications.has(taskId),
+      isSuppressedOnRestore: (taskId) => this.suppressedTaskNotifications.get(taskId) === 'persistent',
       consumeSuppressed: (taskId) => {
         if (!this.suppressedTaskNotifications.delete(taskId)) return false;
         this.dropTaskNotification(taskId);
@@ -382,8 +383,10 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     return this.states.get(loopDisposingKey);
   }
 
-  private set disposing(value: boolean) {
-    this.states.set(loopDisposingKey, value);
+  private beginClose(): void {
+    if (this.disposing) return;
+    this.states.set(loopDisposingKey, true);
+    this.wire.beginClose?.();
   }
 
   get hasPersistedState(): boolean {
@@ -633,10 +636,12 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
   }
 
   setModel(alias: string): Promise<ProfileSetModelResult> {
+    this.runGate.begin();
     return this.profileAdapter.setModel(alias);
   }
 
   setThinking(level: string): void {
+    this.runGate.begin();
     this.profileAdapter.setThinking(level);
   }
 
@@ -941,7 +946,7 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
 
   close(): Promise<void> {
     if (this.closePromise !== undefined) return this.closePromise;
-    this.disposing = true;
+    this.beginClose();
     const reason = abortError('Agent loop disposed');
     this.prompts.close();
     this.notifications.close();
@@ -974,7 +979,7 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
   quiesceAndClose(options: QuiesceAndCloseOptions = {}): Promise<void> {
     if (this.quiesceClosePromise !== undefined) return this.quiesceClosePromise;
     if (this.closePromise !== undefined) return this.closePromise;
-    this.disposing = true;
+    this.beginClose();
     const reason = options.reason ?? abortError('Agent loop disposed');
     const activeTurnId = this.loop.state.turn?.id;
     if (activeTurnId !== undefined) {
@@ -1293,9 +1298,11 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
     this.loop.abortTool(toolCallId, reason);
   }
 
-  suppressTaskNotifications(taskIds: readonly string[]): void {
+  suppressTaskNotifications(taskIds: readonly string[], options?: { readonly onRestore?: boolean }): void {
     for (const taskId of taskIds) {
-      this.suppressedTaskNotifications.add(taskId);
+      if (options?.onRestore || !this.suppressedTaskNotifications.has(taskId)) {
+        this.suppressedTaskNotifications.set(taskId, options?.onRestore ? 'persistent' : 'live');
+      }
       this.dropTaskNotification(taskId);
     }
   }

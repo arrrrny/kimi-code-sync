@@ -63,6 +63,7 @@ export function agentTaskInfo(
         command: fields.command,
         pid: fields.pid,
         exitCode: fields.exitCode,
+        ...(snapshot.error?.type === 'abandoned' ? { outputMayGrow: true } : {}),
         stopCode: fields.stopCode,
         parentToolCallId: fields.parentToolCallId,
       };
