@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createModelCatalog } from '@moonshot-ai/testkit/services';
 
 import type { ManagedKimiConfigShape, ManagedKimiOAuthRef } from '../src/managed-kimi-code';
 import {
@@ -38,6 +39,14 @@ function fetchInputUrl(input: Parameters<typeof fetch>[0]): string {
   if (typeof input === 'string') return input;
   if (input instanceof URL) return input.href;
   return input.url;
+}
+
+async function serveModelsDevCatalog(reply: Readonly<Record<string, unknown>>): Promise<void> {
+  const catalog = createModelCatalog();
+  catalog.providers(reply);
+  const { refreshModelsDevCatalog } = await import('../src/modelsDevCatalog');
+  await refreshModelsDevCatalog(catalog.fetch);
+  catalog.verify();
 }
 
 describe('fetchOpenAIProviderModels', () => {
@@ -396,15 +405,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
         },
       },
     };
-    const catalogFetch = vi.fn<FetchMock>(async () =>
-      new Response(JSON.stringify(catalog), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', catalogFetch);
-    const { refreshModelsDevCatalog } = await import('../src/modelsDevCatalog');
-    await refreshModelsDevCatalog();
+    await serveModelsDevCatalog(catalog);
 
     const endpointFetch = vi.fn<FetchMock>(async () =>
       new Response(
@@ -550,15 +551,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
         },
       },
     };
-    const catalogFetch = vi.fn<FetchMock>(async () =>
-      new Response(JSON.stringify(catalog), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', catalogFetch);
-    const { refreshModelsDevCatalog } = await import('../src/modelsDevCatalog');
-    await refreshModelsDevCatalog();
+    await serveModelsDevCatalog(catalog);
 
     const endpointFetch = vi.fn<FetchMock>(async () =>
       new Response(
@@ -601,15 +594,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
         },
       },
     };
-    const catalogFetch = vi.fn<FetchMock>(async () =>
-      new Response(JSON.stringify(catalog), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', catalogFetch);
-    const { refreshModelsDevCatalog } = await import('../src/modelsDevCatalog');
-    await refreshModelsDevCatalog();
+    await serveModelsDevCatalog(catalog);
 
     const endpointFetch = vi.fn<FetchMock>(async () =>
       new Response(
@@ -661,15 +646,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
         },
       },
     };
-    const catalogFetch = vi.fn<FetchMock>(async () =>
-      new Response(JSON.stringify(catalog), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', catalogFetch);
-    const { refreshModelsDevCatalog } = await import('../src/modelsDevCatalog');
-    await refreshModelsDevCatalog();
+    await serveModelsDevCatalog(catalog);
 
     const endpointFetch = vi.fn<FetchMock>(async () =>
       new Response(
@@ -751,15 +728,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
         },
       },
     };
-    const catalogFetch = vi.fn<FetchMock>(async () =>
-      new Response(JSON.stringify(catalog), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', catalogFetch);
-    const { refreshModelsDevCatalog } = await import('../src/modelsDevCatalog');
-    await refreshModelsDevCatalog();
+    await serveModelsDevCatalog(catalog);
 
     const endpointFetch = vi.fn<FetchMock>(async () =>
       new Response(
@@ -1042,15 +1011,7 @@ describe('refreshProviderCatalog — free_models_only filter', () => {
         },
       },
     };
-    const catalogFetch = vi.fn<FetchMock>(async () =>
-      new Response(JSON.stringify(catalog), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', catalogFetch);
-    const { refreshModelsDevCatalog } = await import('../src/modelsDevCatalog');
-    await refreshModelsDevCatalog();
+    await serveModelsDevCatalog(catalog);
 
     const endpointFetch = vi.fn<FetchMock>(async () =>
       new Response(
@@ -1133,22 +1094,8 @@ describe('lookupModelsDevModel — provider/model cascade', () => {
     vi.unstubAllGlobals();
   });
 
-  async function warmCatalog(catalog: Record<string, unknown>): Promise<void> {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<FetchMock>(async () =>
-        new Response(JSON.stringify(catalog), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      ),
-    );
-    const { refreshModelsDevCatalog } = await import('../src/modelsDevCatalog');
-    await refreshModelsDevCatalog();
-  }
-
   it('prefers the requested provider over every other provider', async () => {
-    await warmCatalog({
+    await serveModelsDevCatalog({
       'opencode-go': { models: { glm: { name: 'Go GLM', limit: { context: 111 } } } },
       opencode: { models: { glm: { name: 'OpenCode GLM', limit: { context: 222 } } } },
     });
@@ -1157,7 +1104,7 @@ describe('lookupModelsDevModel — provider/model cascade', () => {
   });
 
   it('falls back to opencode when the requested provider does not carry the model', async () => {
-    await warmCatalog({
+    await serveModelsDevCatalog({
       'opencode-go': { models: {} },
       opencode: { models: { 'glm-5-free': { name: 'GLM-5 Free', limit: { context: 204800 } } } },
     });
@@ -1168,7 +1115,7 @@ describe('lookupModelsDevModel — provider/model cascade', () => {
   });
 
   it('falls back to any provider when neither the requested provider nor opencode carries it', async () => {
-    await warmCatalog({
+    await serveModelsDevCatalog({
       'opencode-go': { models: {} },
       opencode: { models: {} },
       zhipuai: { models: { 'glm-5': { name: 'GLM-5', limit: { context: 204800 } } } },
@@ -1178,7 +1125,7 @@ describe('lookupModelsDevModel — provider/model cascade', () => {
   });
 
   it('surfaces the reasoning key from the any-provider step', async () => {
-    await warmCatalog({
+    await serveModelsDevCatalog({
       'opencode-go': { models: {} },
       opencode: { models: {} },
       zhipuai: {
@@ -1196,7 +1143,7 @@ describe('lookupModelsDevModel — provider/model cascade', () => {
   });
 
   it('drops a contested context window at the any-provider step but keeps the display name', async () => {
-    await warmCatalog({
+    await serveModelsDevCatalog({
       'opencode-go': { models: {} },
       opencode: { models: {} },
       'nano-gpt': {
@@ -1217,7 +1164,7 @@ describe('lookupModelsDevModel — provider/model cascade', () => {
   });
 
   it('keeps the context when no other provider carrying the model contradicts it', async () => {
-    await warmCatalog({
+    await serveModelsDevCatalog({
       'opencode-go': { models: {} },
       opencode: { models: {} },
       'nano-gpt': { models: { 'claude-sonnet-4-20250514': { name: 'Claude 4 Sonnet' } } },
@@ -1232,7 +1179,7 @@ describe('lookupModelsDevModel — provider/model cascade', () => {
   });
 
   it('strips :free and -free suffixes at the fallback steps too', async () => {
-    await warmCatalog({
+    await serveModelsDevCatalog({
       'opencode-go': { models: {} },
       opencode: { models: { 'glm-5': { name: 'GLM-5', limit: { context: 204800 } } } },
     });
@@ -1242,7 +1189,7 @@ describe('lookupModelsDevModel — provider/model cascade', () => {
   });
 
   it('returns undefined when no provider carries the model', async () => {
-    await warmCatalog({
+    await serveModelsDevCatalog({
       'opencode-go': { models: {} },
       opencode: { models: {} },
     });
