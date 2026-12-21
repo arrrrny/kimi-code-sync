@@ -1080,13 +1080,11 @@ describe('kimi provider add-compatible', () => {
     ],
   };
 
-  function mockModelsFetch(body: unknown = MODELS_BODY, status = 200): ReturnType<typeof vi.fn> {
-    const fetchMock = vi.fn(
-      async () =>
-        new Response(JSON.stringify(body), {
-          status,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+  function mockModelsFetch(body: Readonly<Record<string, unknown>> = MODELS_BODY, status = 200): ReturnType<typeof vi.fn> {
+    const catalog = createModelCatalog();
+    catalog.providers(status === 200 ? body : serviceError(status));
+    const fetchMock = vi.fn((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+      catalog.fetch(input, init),
     );
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
     return fetchMock;

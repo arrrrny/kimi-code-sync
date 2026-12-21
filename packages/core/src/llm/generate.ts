@@ -10,6 +10,7 @@ import type {
   LlmRemoteErrorMessage,
   LlmTiming,
 } from '#/llm/response';
+import { onAbort } from '#/utils/abort';
 import { clock } from '#/utils/clock';
 import { log } from '#/utils/log';
 
@@ -210,11 +211,7 @@ export async function generate(
   }
   let streamStarted = false;
   const attempt = new AbortController();
-  const abortAttempt = (): void => {
-    attempt.abort(signal.reason);
-  };
-  signal.addEventListener('abort', abortAttempt, { once: true });
-  if (signal.aborted) abortAttempt();
+  const abortListener = onAbort(signal, () => attempt.abort(signal.reason));
   try {
     const resolved = await resolveEndpoint(request.endpoint);
     const sessionHeaders = opencodeSessionHeaders({
@@ -258,6 +255,6 @@ export async function generate(
     log.info({ ...failure, err: error }, 'llm transport failed');
     return failure;
   } finally {
-    signal.removeEventListener('abort', abortAttempt);
+    abortListener[Symbol.dispose]();
   }
 }

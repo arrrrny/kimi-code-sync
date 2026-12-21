@@ -201,6 +201,7 @@ export interface ActivateSkillRpcInput extends SessionIdRpcInput {
   readonly name: string;
   readonly path?: string;
   readonly args?: string | undefined;
+  readonly promptId?: string;
 }
 
 export interface ActivatePluginCommandRpcInput extends SessionIdRpcInput {
@@ -686,7 +687,7 @@ abstract setThinking(input: SetSessionThinkingRpcInput): Promise<void>;
 
   abstract getPluginInfo(id: string): Promise<PluginInfo>;
 
-  abstract activateSkill(input: ActivateSkillRpcInput): Promise<void>;
+  abstract activateSkill(input: ActivateSkillRpcInput): Promise<PromptSubmissionResult>;
 
   abstract activatePluginCommand(input: ActivatePluginCommandRpcInput): Promise<void>;
 

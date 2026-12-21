@@ -32,7 +32,7 @@
 //   changeNotifier.snapshot            changeNotifier.snapshot                                                              src/agent/changeNotifier/changeNotifierOps.ts
 //   config.update                      (none)                                                                               src/agent/profile/profileOps.ts
 //   context.append_loop_event          autoReview.callDecisions, changeNotifier.snapshot, interruptionReminder, plan, turn  src/agent/contextMemory/contextEvents.ts
-//   context.append_message             (none)                                                                               src/agent/contextMemory/contextEvents.ts
+//   context.append_message             changeNotifier.snapshot                                                              src/agent/contextMemory/contextEvents.ts
 //   context.apply_compaction           autoReview.callDecisions, changeNotifier.snapshot, interruptionReminder, plan, turn  src/agent/contextMemory/contextEvents.ts
 //   context.clear                      autoReview.callDecisions, changeNotifier.snapshot, interruptionReminder, plan, turn  src/agent/contextMemory/contextEvents.ts
 //   context.undo                       autoReview.callDecisions, changeNotifier.snapshot, interruptionReminder, plan, turn  src/agent/contextMemory/contextEvents.ts
@@ -133,6 +133,12 @@ interface AutoReviewDecisionPayload {
 interface ChangeNotifierSnapshotPayload {
   _name: 'changeNotifier.snapshot';
   agentId: string;
+  pendingChange?: {
+    id: string;
+    variant: 'agents_md_change' | 'subagents_change' | 'workspace_dirs_change';
+    content: string;
+  };
+  cancelChangeId?: string;
   agentsMdHash: string | null;
   agentsMdFiles?: Record<string, string> | null;
   skillsHash: string | null;
@@ -175,7 +181,7 @@ interface ContextAppendLoopEventPayload {
 }
 
 /**
- * states: (none)
+ * states: changeNotifier.snapshot
  * owner: src/agent/contextMemory/contextEvents.ts
  */
 interface ContextAppendMessagePayload {
@@ -712,7 +718,7 @@ interface PromptCompletedPayload {
 interface PromptSteeredPayload {
   _name: 'prompt.steered';
   agentId: string;
-  activePromptId: string;
+  activePromptId?: string;
   promptIds: string[];
   content: ContentPart[];
   steeredAt: string;
@@ -1021,6 +1027,7 @@ interface TurnEndedPayload {
     requestId?: string;
   }[];
   continuation?: 'turn' | 'background' | 'none';
+  promptIds?: string[];
 }
 
 /**
