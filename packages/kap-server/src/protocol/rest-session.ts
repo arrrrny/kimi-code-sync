@@ -453,6 +453,7 @@ export type CancelPromptPredictionResponse = z.infer<typeof cancelPromptPredicti
 export const compactSessionBodySchema = z.object({
   instruction: z.string().optional(),
   prompt_id: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/).optional(),
+  withHandoff: z.boolean().optional(),
 });
 
 export const compactSessionRequestSchema = z.preprocess(

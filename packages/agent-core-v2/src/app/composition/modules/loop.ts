@@ -1,5 +1,6 @@
 import { ScopeActivation } from '#/_base/di/scope';
 import { AgentConversationUndoParticipantRegistry, IAgentConversationUndoParticipantRegistry } from '#/agent/contextMemory/conversationUndoParticipants';
+import { AgentHandoffDocumentService, IAgentHandoffDocumentService } from '#/features/compaction/handoffDocument';
 import { IAgentLoopService } from '#/agent/loop/loop';
 import { AgentLoopService } from '#/agent/loop/loopService';
 import { IAgentConversationUndoService } from '#/agent/undo/undo';
@@ -16,6 +17,7 @@ export function loopModule(): CompositionModule {
       add(IAgentConversationUndoParticipantRegistry, AgentConversationUndoParticipantRegistry, ScopeActivation.OnScopeCreated, 'conversationUndoParticipants');
       add(IAgentLoopService, AgentLoopService, ScopeActivation.OnScopeCreated, 'loop');
       add(IAgentConversationUndoService, AgentConversationUndoService, ScopeActivation.OnScopeCreated, 'undo');
+      add(IAgentHandoffDocumentService, AgentHandoffDocumentService, ScopeActivation.OnScopeCreated, 'fullCompactionHandoffDocuments');
     },
   };
 }

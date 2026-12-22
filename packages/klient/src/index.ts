@@ -74,6 +74,7 @@ export type {
   PromptSubmitAck,
   PromptWithSkillsInput,
   PromptWithSkillsResult,
+  RotateApiKeyResult,
   SetModelResult,
   ShellCommandResult,
   SteerResult,

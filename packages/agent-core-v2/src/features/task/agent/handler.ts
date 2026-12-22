@@ -17,6 +17,7 @@ export type AgentTaskFields = AgentTaskFieldsBase &
         readonly exitCode: number | null;
         readonly stopCode?: string;
         readonly parentToolCallId?: string;
+        readonly detachTimeoutMs?: number;
       }
     | {
         readonly kind: 'agent';

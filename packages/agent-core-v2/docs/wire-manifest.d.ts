@@ -26,7 +26,7 @@
 // cross-reducers), blobs (the folding states whose blob codec offloads inline
 // media to blob storage), owner (the source file declaring the class).
 
-// Index (66 record types)
+// Index (67 record types)
 //   auto_review.ancestry_recorded      autoReview.ancestry                                                                  src/features/autoReview/autoReviewEvents.ts
 //   auto_review.decision               autoReview.callDecisions                                                             src/features/autoReview/autoReviewEvents.ts
 //   changeNotifier.snapshot            changeNotifier.snapshot                                                              src/agent/changeNotifier/changeNotifierOps.ts
@@ -69,6 +69,7 @@
 //   prompt.aborted                     (none)                                                                               src/agent/prompt/promptEvents.ts
 //   prompt.completed                   (none)                                                                               src/agent/prompt/promptEvents.ts
 //   prompt.steered                     (none)                                                                               src/agent/prompt/promptEvents.ts
+//   squeeze_model.decided              (none)                                                                               src/features/compaction/squeezeForkOps.ts
 //   subagent.cancelled                 (none)                                                                               src/features/subagent/session/mirrorAgentRun.ts
 //   subagent.completed                 (none)                                                                               src/features/subagent/session/mirrorAgentRun.ts
 //   subagent.failed                    (none)                                                                               src/features/subagent/session/mirrorAgentRun.ts
@@ -215,7 +216,7 @@ interface ContextAppendMessagePayload {
  * owner: src/agent/contextMemory/contextEvents.ts
  * shared base: ...contextCompactionBaseShape
  */
-type ContextApplyCompactionPayload = { _name: 'context.apply_compaction'; } & ({ summary: string, compactedCount: number, contextSummary?: string } | { contextSummary: string, compactedCount: number, summary?: string } | { summary: ContextMessage, count: number, compactedCount?: number });
+type ContextApplyCompactionPayload = { _name: 'context.apply_compaction'; } & ({ summary: string, compactedCount: number, contextSummary?: string, handoffPath?: string } | { contextSummary: string, compactedCount: number, summary?: string } | { summary: ContextMessage, count: number, compactedCount?: number });
 
 /**
  * states: autoReview.callDecisions, changeNotifier.snapshot, interruptionReminder, plan, turn
@@ -336,6 +337,9 @@ interface FullCompactionBeginPayload {
   instruction?: string;
   /** CompactionSource */
   source: 'manual' | 'auto';
+  model?: string;
+  modelDisplay?: string;
+  withHandoff?: boolean;
 }
 
 /**
@@ -723,6 +727,17 @@ interface PromptSteeredPayload {
 
 /**
  * states: (none)
+ * owner: src/features/compaction/squeezeForkOps.ts
+ */
+interface SqueezeModelDecidedPayload {
+  _name: 'squeeze_model.decided';
+  agentId: string;
+  model: string;
+  modelDisplay?: string;
+}
+
+/**
+ * states: (none)
  * owner: src/features/subagent/session/mirrorAgentRun.ts
  */
 interface SubagentCancelledPayload {
@@ -1102,6 +1117,7 @@ interface WirePayloadMap {
   "prompt.aborted": PromptAbortedPayload;
   "prompt.completed": PromptCompletedPayload;
   "prompt.steered": PromptSteeredPayload;
+  "squeeze_model.decided": SqueezeModelDecidedPayload;
   "subagent.cancelled": SubagentCancelledPayload;
   "subagent.completed": SubagentCompletedPayload;
   "subagent.failed": SubagentFailedPayload;

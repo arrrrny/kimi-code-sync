@@ -83,6 +83,7 @@ const V2_RECORD_TYPES: ReadonlySet<string> = new Set([
   'auto_review.decision',
   'tower_mode.enter',
   'tower_mode.exit',
+  'squeeze_model.decided',
   'task.started',
   'task.terminated',
   'task.waitDelivered',
