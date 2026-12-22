@@ -833,7 +833,6 @@ describe('ModelPickerDialog on TuiDomScreen', () => {
       vt,
       (s) => s.some((r) => r.includes('★')) && s.some((r) => r.includes('Kimi Helper')),
     );
-    // With favorites present the favorites tab opens first and lists only them.
     expect(screen.join('\n')).toContain(' Favorites ');
     expect(screen.join('\n')).not.toContain('Kimi Primary');
 

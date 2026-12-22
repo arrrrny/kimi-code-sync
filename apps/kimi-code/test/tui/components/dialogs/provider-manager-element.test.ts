@@ -46,8 +46,6 @@ const MANY = Object.fromEntries(
   Array.from({ length: 11 }, (_, index) => [`team-${String(index)}`, { baseUrl: `https://team-${String(index)}.test` }]),
 ) as unknown as Record<string, ProviderConfig>;
 
-// A provider carrying API keys (one behind a proxy) and key rotation, so the
-// element renderer is compared against the lines renderer for key rows too.
 const WITH_KEYS = {
   ...PROVIDERS,
   acme: {
