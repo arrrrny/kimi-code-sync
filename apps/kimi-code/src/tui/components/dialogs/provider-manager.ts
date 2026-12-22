@@ -27,6 +27,7 @@ import {
   showChoice,
   showText,
   singleLine,
+  span,
 } from './dialog-elements';
 import { providerDisplayName } from './model-selector';
 
@@ -201,11 +202,18 @@ function proxyHost(proxyUrl: string): string {
   return withoutUserinfo.split('/')[0] ?? withoutUserinfo;
 }
 
+interface KeyDetailElements {
+  readonly pointer: Span;
+  readonly label: Span;
+  readonly preview: Span;
+}
+
 interface RowElements {
   readonly row: Row;
   readonly element: Box;
   readonly pointer: Span;
   readonly label: Span;
+  readonly keyDetail?: KeyDetailElements;
   index: number;
 }
 
@@ -520,12 +528,16 @@ export class ProviderManagerComponent extends ElementDialog<ManagerElements> {
     }
     elements.shown.forEach((item, offset) => {
       item.index = view.start + offset;
+      const isSelected = item.index === this.selectedIndex;
       showChoice(
         item.pointer,
         item.label,
-        item.index === this.selectedIndex,
+        isSelected,
         item.row.kind === 'add' ? 'primary' : 'text',
       );
+      if (item.keyDetail !== undefined && item.row.kind === 'key') {
+        paintKeyDetail(item.keyDetail, isSelected);
+      }
     });
     elements.confirmRow.hidden = this.confirm === undefined;
     showText(elements.confirm, this.confirm === undefined ? '' : this.confirmText());
@@ -535,20 +547,60 @@ export class ProviderManagerComponent extends ElementDialog<ManagerElements> {
   }
 }
 
+function paintKeyDetail(detail: KeyDetailElements, selected: boolean): void {
+  detail.pointer.textContent = `    ${selected ? SELECT_POINTER : ' '} `;
+  detail.pointer.style.color = themeColor(selected ? 'primary' : 'textDim');
+  detail.label.style.color = themeColor('text');
+  detail.preview.style.color = themeColor('textMuted');
+}
+
 function rowElements(row: Row): RowElements {
   const { line: labelCell, pointer, label } = choiceLine(row.label);
   const head = new Box();
   head.style.flexDirection = 'row';
   head.append(labelCell);
-  if (row.kind === 'source' && row.hasActive) {
+  const isActive = (row.kind === 'source' && row.hasActive) || (row.kind === 'key' && row.isActive);
+  if (isActive) {
     head.append(singleLine(` ${CURRENT_MARK}`, { color: themeColor('success'), flexShrink: 0, userSelect: 'none' }));
   }
   const element = new Box();
   element.append(head);
-  if (row.kind === 'source' && row.baseUrl !== undefined && row.baseUrl.length > 0) {
-    element.append(indented(6, singleLine(row.baseUrl, { color: themeColor('textMuted') })));
+  if (row.kind === 'source') {
+    if (row.baseUrl !== undefined && row.baseUrl.length > 0) {
+      element.append(indented(6, singleLine(row.baseUrl, { color: themeColor('textMuted') })));
+    }
+    if (row.keyRows.length >= 2) {
+      element.append(
+        indented(
+          6,
+          singleLine(`rotate keys: ${row.rotateKeys === true ? 'on' : 'off'}`, {
+            color: themeColor(row.rotateKeys === true ? 'success' : 'textDim'),
+          }),
+        ),
+      );
+    }
   }
-  return { row, element, pointer, label, index: 0 };
+  let keyDetail: KeyDetailElements | undefined;
+  if (row.kind === 'key') {
+    const detailLine = singleLine('');
+    const detailPointer = span('', { userSelect: 'none' });
+    const detailLabel = span(row.label, { userSelect: 'none' });
+    const detailGap = span('  ', { userSelect: 'none' });
+    const detailPreview = span(row.preview, { userSelect: 'none' });
+    const detailMark = span(row.isActive ? ` ${CURRENT_MARK}` : '', {
+      color: themeColor('success'),
+      userSelect: 'none',
+    });
+    detailLine.append(detailPointer, detailLabel, detailGap, detailPreview, detailMark);
+    element.append(detailLine);
+    if (row.proxyUrl !== undefined) {
+      element.append(
+        indented(6, singleLine(`proxy: ${proxyHost(row.proxyUrl)}`, { color: themeColor('textMuted') })),
+      );
+    }
+    keyDetail = { pointer: detailPointer, label: detailLabel, preview: detailPreview };
+  }
+  return { row, element, pointer, label, keyDetail, index: 0 };
 }
 
 

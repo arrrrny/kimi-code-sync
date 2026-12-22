@@ -46,6 +46,22 @@ const MANY = Object.fromEntries(
   Array.from({ length: 11 }, (_, index) => [`team-${String(index)}`, { baseUrl: `https://team-${String(index)}.test` }]),
 ) as unknown as Record<string, ProviderConfig>;
 
+// A provider carrying API keys (one behind a proxy) and key rotation, so the
+// element renderer is compared against the lines renderer for key rows too.
+const WITH_KEYS = {
+  ...PROVIDERS,
+  acme: {
+    baseUrl: 'https://acme.test',
+    displayName: 'Acme Gateway',
+    apiKeys: {
+      key1: { key: 'sk-alpha-secret-value', name: 'work', proxyUrl: 'http://127.0.0.1:8081' },
+      key2: { key: 'sk-beta-secret-value', name: 'spare' },
+    },
+    activeApiKeyId: 'key1',
+    rotateKeys: true,
+  },
+} as unknown as Record<string, ProviderConfig>;
+
 function manager(
   providers: Record<string, ProviderConfig>,
   record: (event: string) => void,
@@ -97,6 +113,10 @@ describe('ProviderManagerComponent on the new host', () => {
   it('asks before deleting a platform and deletes it on y, as the lines did', async () => {
     const picked = await expectSameAsLines(PROVIDERS, [key(UP), key('d'), key('n'), key('D'), key(ESC), key('D'), key('y')]);
     expect(picked).toEqual(['delete corp-openai,corp-claude']);
+  });
+
+  it('draws the key rows with their masked key, proxy host, active mark and rotation state, as the lines did', async () => {
+    await expectSameAsLines(WITH_KEYS, [key(DOWN), key(DOWN), key(DOWN), key(UP)]);
   });
 
   it('pages the platforms as the lines did', async () => {

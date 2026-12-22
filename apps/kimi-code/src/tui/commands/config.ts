@@ -1413,12 +1413,16 @@ export async function showModelPicker(host: SlashCommandHost, selectedValue: str
     return;
   }
   if (host.state.ui instanceof TuiDomScreen) {
-    new ModelPickerDialog(host.state.ui, host.state, {
+    const dialog = new ModelPickerDialog(host.state.ui, host.state, {
       models,
       providers: host.state.appState.availableProviders,
       currentValue: host.state.appState.model,
       selectedValue,
       currentThinkingEffort: host.state.appState.thinkingEffort,
+      favoriteAliases: host.state.appState.favoriteModels ?? [],
+      onToggleFavorite: (alias) => {
+        void toggleFavoriteModel(host, alias, dialog);
+      },
       warning: hasConversationHistory(host) ? MODEL_SWITCH_CACHE_WARNING : undefined,
       effortDescriptions: effortDescriptions(),
       onSelect: ({ alias, thinking }) => {
@@ -1428,7 +1432,8 @@ export async function showModelPicker(host: SlashCommandHost, selectedValue: str
         confirmThenPerformModelSwitch(host, alias, thinking, 'session');
       },
       onCancel: () => {},
-    }).open();
+    });
+    dialog.open();
     return;
   }
   let picker: TabbedModelSelectorComponent | undefined;
@@ -1466,7 +1471,7 @@ export async function showModelPicker(host: SlashCommandHost, selectedValue: str
 async function toggleFavoriteModel(
   host: SlashCommandHost,
   alias: string,
-  picker: TabbedModelSelectorComponent | undefined,
+  picker: TabbedModelSelectorComponent | ModelPickerDialog | undefined,
 ): Promise<void> {
   const current = host.state.appState.favoriteModels ?? [];
   const isFavorite = current.includes(alias);
