@@ -8,10 +8,11 @@
 # commented "# field: type" lines describe the remaining schema fields.
 # Values resolve as: default -> config.toml -> env overlay -> memory.
 
-# Index (41 sections · 4 overlay(s))
+# Index (42 sections · 4 overlay(s))
 #   autoReview               src/features/autoReview/configSection.ts
 #   background               src/features/task/agent/configSection.ts
 #   builtinProductSkills     src/features/skill/catalog/configSection.ts
+#   cloudInstructions        src/app/modelSystemPrompt/configSection.ts
 #   compactionModel          src/features/providerCatalog/config/configSection.ts
 #   cron                     src/features/cron/configSection.ts
 #   database                 src/persistence/configSection.ts
@@ -98,6 +99,14 @@
 # ##########################################################################
 
 builtin_product_skills = true
+
+# ##########################################################################
+# cloudInstructions (config.toml: cloud_instructions)
+#   owner: src/app/modelSystemPrompt/configSection.ts
+#   scope: core
+# ##########################################################################
+
+cloud_instructions = true
 
 # ##########################################################################
 # compactionModel (config.toml: compaction_model)

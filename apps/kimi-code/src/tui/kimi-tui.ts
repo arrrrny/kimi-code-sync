@@ -198,7 +198,7 @@ import type { ApprovalPanelData, QuestionPanelData } from './reverse-rpc/types';
 import { currentTheme, getColorPalette, getBuiltInPalette } from './theme';
 import type { ColorToken, ResolvedTheme, ThemeName } from './theme';
 import type { TuiModeSwitchResult } from './tui-renderer';
-import { createTUIState, mountFooter, setEditorSlot, type TUIState } from './tui-state';
+import { createTUIState, invalidateThemedContent, mountFooter, setEditorSlot, type TUIState } from './tui-state';
 import {
   INITIAL_LIVE_PANE,
   isPromptQueuedMessage,
@@ -1069,6 +1069,7 @@ export class KimiTUI {
     this.startClipboardImageHintController();
     this.terminalFocusTrackingDispose = installTerminalFocusTracking(this.state, () => {
       this.programStatus.acknowledgeResults();
+      this.clipboardImageHintController?.recoverTerminalFocus();
     });
     this.refreshTerminalThemeTracking();
   }
@@ -5310,7 +5311,7 @@ export class KimiTUI {
     currentTheme.setPalette(palette);
     this.setAppState({ theme: themeName });
     this.updateEditorBorderHighlight();
-    this.state.transcriptContainer.invalidate();
+    invalidateThemedContent(this.state);
     this.state.ui.requestRender(true);
   }
 
@@ -5339,7 +5340,7 @@ export class KimiTUI {
     if (currentTheme.palette === palette) return;
     currentTheme.setPalette(palette);
     this.updateEditorBorderHighlight();
-    this.state.transcriptContainer.invalidate();
+    invalidateThemedContent(this.state);
     this.state.ui.requestRender(true);
   }
 

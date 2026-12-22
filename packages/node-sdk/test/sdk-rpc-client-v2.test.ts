@@ -3254,7 +3254,14 @@ auto_session_title = true
             expect(delegation?.description.includes('NotifyUser')).toBe(enabled && panel);
           }
           const prompt = agent.accessor.get(IAgentLoopService).getSystemPrompt();
-          expect(prompt.includes('When `NotifyUser` is available')).toBe(enabled && panel);
+          expect(prompt).not.toContain('NotifyUser');
+          expect(
+            agent.accessor
+              .get(IAgentToolActivationService)
+              .activeToolDescriptions()
+              .find((tool) => tool.name === 'NotifyUser')
+              ?.description.includes('Use it proactively') ?? false,
+          ).toBe(enabled && panel);
           if (offered) {
             await expect(
               prepareNativeTool(agent.accessor.get(INotifyUserTool), {
@@ -3309,12 +3316,9 @@ auto_session_title = true
               .activeToolDescriptions()
               .some((tool) => tool.name === 'NotifyUser'),
           ).toBe(enabled && panel);
-          expect(
-            child.accessor
-              .get(IAgentLoopService)
-              .getSystemPrompt()
-              .includes('When `NotifyUser` is available'),
-          ).toBe(enabled && panel);
+          expect(child.accessor.get(IAgentLoopService).getSystemPrompt()).not.toContain(
+            'NotifyUser',
+          );
           await client.reloadSession({ sessionId: 'ses_notify' });
           current = getLiveSessionById(client.engineAccessor, 'ses_notify')!;
           currentMain = current.accessor.get(IAgentLifecycleService).handleOf('main')!;
@@ -3337,16 +3341,10 @@ auto_session_title = true
             .activeToolDescriptions()
             .some((tool) => tool.name === 'NotifyUser'),
         ).toBe(!enabled && panel);
-        expect(
-          fresh.accessor
-            .get(IAgentLoopService)
-            .getSystemPrompt()
-            .includes('When `NotifyUser` is available'),
-        ).toBe(!enabled && panel);
+        expect(fresh.accessor.get(IAgentLoopService).getSystemPrompt()).not.toContain(
+          'NotifyUser',
+        );
         if (enabled || !panel) {
-          expect(fresh.accessor.get(IAgentLoopService).getSystemPrompt()).not.toContain(
-            'NotifyUser',
-          );
           expect(
             JSON.stringify(fresh.accessor.get(IAgentToolActivationService).activeToolDescriptions()),
           ).not.toContain('NotifyUser');
@@ -3361,9 +3359,12 @@ auto_session_title = true
           .accessor.get(IAgentLifecycleService)
           .handleOf('main')!;
         expect(migrated.accessor.get(IAgentLoopService).getSystemPrompt()).toBe(originalPrompt);
-        expect(migrated.accessor.get(IAgentToolActivationService).activeToolDescriptions()).toEqual(
-          originalTools,
-        );
+        expect(
+          migrated.accessor
+            .get(IAgentToolActivationService)
+            .activeToolDescriptions()
+            .map((tool) => tool.name),
+        ).toEqual(originalTools.map((tool) => tool.name).filter((name) => name !== 'NotifyUser'));
       } finally {
         await client.close();
       }
