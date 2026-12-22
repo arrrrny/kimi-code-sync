@@ -67,6 +67,8 @@ export const ProviderConfigSchema = z.object({
   apiKeys: z.record(z.string(), ProviderApiKeySchema).optional(),
   activeApiKeyId: z.string().optional(),
   rotateKeys: z.boolean().optional(),
+  throttleMultiplier: z.number().positive().optional(),
+  requestDelayInMs: z.number().int().min(0).optional(),
   baseUrl: z.string().optional(),
   proxyUrl: z.string().optional(),
   freeModelsOnly: z.boolean().optional(),

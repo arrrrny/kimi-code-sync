@@ -105,6 +105,24 @@ The switch outlives the session: a rotation writes the new `active_api_key_id` b
 
 Each key may also carry its own `proxy_url` when it has to leave through a different gateway. The proxy resolves per request, key first: the active key's `proxy_url` wins over the provider-level [`proxy_url`](./config-files.md#providers); a key without one inherits the provider value; with neither set, requests go out directly.
 
+## Request throttling
+
+Two optional provider fields slow requests down when a provider enforces its own rate limits. Both are resolved when a request is built, so editing `config.toml` applies to later requests without restarting, and every provider keeps its own values.
+
+```toml
+[providers.openai]
+type = "openai"
+throttle_multiplier = 2
+request_delay_in_ms = 250
+```
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `throttle_multiplier` | `number` | `1` | Multiplies the wait before a retry that follows a rate-limit (`429`) response, whether the wait comes from `Retry-After` or from exponential backoff. Waits for other failures are unchanged |
+| `request_delay_in_ms` | `integer` | `0` | Fixed pause in milliseconds before every request sent to this provider, retries included |
+
+`throttle_multiplier` must be greater than `0`, and `request_delay_in_ms` must be `0` or greater. A provider without these fields behaves exactly as before.
+
 ## `kimi`
 
 For connecting to Moonshot AI's OpenAI-compatible interface, including the Kimi Code managed service and Kimi Platform API keys.

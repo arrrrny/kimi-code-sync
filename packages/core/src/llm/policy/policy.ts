@@ -26,9 +26,9 @@ import {
 } from './recovery';
 import type { LlmResolver } from './resolver';
 import {
-  readRetryAfterMs,
   resolveMaxAttempts,
-  retryBackoffDelay,
+  resolveRequestDelayInMs,
+  retryWaitMs,
   shouldRetry,
   type LlmRetryable,
   type LlmRetryOptions,
@@ -312,6 +312,7 @@ async function runAttempts(
   const ledger = createRecoveryLedger(recoveries.read(request));
   let attempt = 1;
   const maxAttempts = resolveMaxAttempts(policy.retry);
+  const requestDelayInMs = resolveRequestDelayInMs(policy.retry);
   while (!signal.aborted) {
     const recoveredRequest = ledger.apply(request);
     let resolvedRequest = recoveredRequest;
@@ -345,6 +346,9 @@ async function runAttempts(
       };
     }
 
+    if (requestDelayInMs > 0 && !(await delay(requestDelayInMs, signal))) {
+      return { type: 'aborted', message: null, usage: undefined };
+    }
     control.onAttempt?.(resolvedRequest, { appliedRecoveries: ledger.applied });
     const requested: LlmRunEvent = llmRequestedEvent(resolvedRequest, attempt);
     log.info({ ...requested }, 'llm event');
@@ -408,7 +412,7 @@ async function runAttempts(
     }
 
     if (rejection === undefined && shouldRetry(policy.retry, attempt, result.error, listOf(policy.retryables))) {
-      const delayMs = readRetryAfterMs(result.error) ?? retryBackoffDelay(attempt - 1);
+      const delayMs = retryWaitMs(result.error, attempt - 1, policy.retry);
       const retry: LlmRunEvent = {
         type: 'llm.retry',
         reason: 'backoff',
