@@ -105,6 +105,24 @@ proxy_url = "http://127.0.0.1:1080"
 
 每个密钥也可以带自己的 `proxy_url`，用于走不同的出口网关。代理按请求解析，密钥优先：当前密钥的 `proxy_url` 覆盖供应商级 [`proxy_url`](./config-files.md#providers)；密钥没填则继承供应商的值；两者都没有则直连。
 
+## 请求节流
+
+供应商可以限制请求速率。下面两个可选字段用于放慢请求。二者都在构建请求时解析，所以修改 `config.toml` 后对后续请求生效，无需重启，且每个供应商使用自己的值。
+
+```toml
+[providers.openai]
+type = "openai"
+throttle_multiplier = 2
+request_delay_in_ms = 250
+```
+
+| 字段 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `throttle_multiplier` | `number` | `1` | 遇到限流（`429`）后重试前等待时间的倍数，`Retry-After` 和指数退避都适用；其他失败的重试等待不变 |
+| `request_delay_in_ms` | `integer` | `0` | 每次向该供应商发送请求前的固定等待毫秒数，重试也算 |
+
+`throttle_multiplier` 必须大于 `0`，`request_delay_in_ms` 必须大于等于 `0`。没有设置这两个字段的供应商行为与之前完全一致。
+
 ## `kimi`
 
 用于对接 Moonshot AI 的 OpenAI 兼容接口，包括 Kimi Code 托管服务和 Kimi Platform API 密钥。

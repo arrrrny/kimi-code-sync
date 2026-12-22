@@ -835,6 +835,7 @@ export class ProviderCatalogService extends Disposable implements IProviderCatal
     execution: LlmRequesterExecution = createLlmRequesterExecution(),
   ): InitializedLlmRequester {
     const route = routeFor(model, this.presets);
+    const providerConfig = this.getProviderConfig(model.providerName);
     const base = contentsOf(route.requester);
     const protocol = base.protocol;
     if (protocol?.base === undefined) throw new TypeError('requester protocol is not initialized');
@@ -883,6 +884,12 @@ export class ProviderCatalogService extends Disposable implements IProviderCatal
       attributes: {
         modelAlias: model.id,
         providerType: model.providerType,
+      },
+      policy: {
+        retry: {
+          throttleMultiplier: providerConfig?.throttleMultiplier,
+          requestDelayInMs: providerConfig?.requestDelayInMs,
+        },
       },
     });
     const resolved = initialized.with(part ?? {});

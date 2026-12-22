@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { contentsOf } from '@moonshot-ai/core/llm/requester';
+
 import {
   ProviderRegistriesSectionSchema,
   ProvidersSectionSchema,
@@ -88,6 +90,31 @@ describe('providers TOML transforms', () => {
       kilo: { type: 'openai', rotate_keys: true },
     }) as Record<string, Record<string, unknown>>;
     expect(back['kilo']).toEqual({ type: 'openai', rotate_keys: true });
+  });
+
+  it('carries throttle settings through the transform and the provider schema', () => {
+    const raw = {
+      kilo: { type: 'openai', throttle_multiplier: 3, request_delay_in_ms: 250 },
+    };
+    const from = providersFromToml(raw) as Record<string, unknown>;
+    const parsed = ProvidersSectionSchema.parse(from);
+    expect(parsed['kilo']).toEqual({
+      type: 'openai',
+      throttleMultiplier: 3,
+      requestDelayInMs: 250,
+    });
+
+    const back = providersToToml(parsed, raw) as Record<string, Record<string, unknown>>;
+    expect(back['kilo']).toEqual(raw['kilo']);
+  });
+
+  it('rejects a non-positive throttle multiplier and a negative request delay', () => {
+    expect(() =>
+      ProvidersSectionSchema.parse({ kilo: { type: 'openai', throttleMultiplier: 0 } }),
+    ).toThrow();
+    expect(() =>
+      ProvidersSectionSchema.parse({ kilo: { type: 'openai', requestDelayInMs: -1 } }),
+    ).toThrow();
   });
 
   it('round-trips a key entry proxy_url and preserves unknown key fields', () => {
@@ -194,6 +221,31 @@ describe('ProviderCatalogService', () => {
     service.loadModelRecords({}, undefined);
     return service;
   }
+
+  it('carries provider throttle settings into the requester policy', () => {
+    const service = new ProviderCatalogService();
+    service.loadProviderConfigs(
+      {
+        acme: {
+          type: 'openai',
+          baseUrl: 'https://api.example.test/v1',
+          throttleMultiplier: 3,
+          requestDelayInMs: 250,
+        },
+      },
+      undefined,
+    );
+    service.loadModelRecords(
+      { m: { provider: 'acme', model: 'gpt-test', maxContextSize: 8192 } },
+      undefined,
+    );
+
+    const requester = service.createRequester(service.get('m'));
+    expect(contentsOf(requester).policy?.retry).toEqual({
+      throttleMultiplier: 3,
+      requestDelayInMs: 250,
+    });
+  });
 
   it('resolves ready on the first loadAll and gates mutations on it', async () => {
     const service = new ProviderCatalogService();

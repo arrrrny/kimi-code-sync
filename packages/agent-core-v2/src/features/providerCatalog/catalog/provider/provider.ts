@@ -25,6 +25,8 @@ export interface ProviderConfig {
   apiKeys?: Record<string, { key: string; name: string; proxyUrl?: string }>;
   activeApiKeyId?: string;
   rotateKeys?: boolean;
+  throttleMultiplier?: number;
+  requestDelayInMs?: number;
   oauth?: OAuthRef;
   env?: Record<string, string>;
   source?: Record<string, unknown>;

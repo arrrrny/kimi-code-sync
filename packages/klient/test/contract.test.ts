@@ -52,6 +52,20 @@ describe('provider config contract validation', () => {
       },
     });
   });
+
+  it('keeps provider throttle settings through a client round-trip', () => {
+    const parsed = providerConfigSchema.parse({
+      type: 'openai',
+      throttleMultiplier: 3,
+      requestDelayInMs: 250,
+    });
+
+    expect(parsed).toEqual({
+      type: 'openai',
+      throttleMultiplier: 3,
+      requestDelayInMs: 250,
+    });
+  });
 });
 
 describe('MCP timeout contract validation', () => {

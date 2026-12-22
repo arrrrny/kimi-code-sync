@@ -146,6 +146,8 @@ timeout = 5
 | `api_keys` | `table<string, table>` | 否 | 具名 API 密钥表；每项包含 `key`、`name`，可选 `proxy_url` |
 | `active_api_key_id` | `string` | 否 | `api_keys` 中当前使用的密钥 ID |
 | `rotate_keys` | `boolean` | 否 | 当前密钥被拒绝时切换到下一个密钥，见[多个 API 密钥与自动轮换](./providers.md#多个-api-密钥与自动轮换) |
+| `throttle_multiplier` | `number` | 否 | 限流（`429`）重试等待时间的倍数，见[请求节流](./providers.md#请求节流) |
+| `request_delay_in_ms` | `integer` | 否 | 每次向该供应商发送请求前的固定延迟，单位为毫秒 |
 
 **`env` 子表**：可以把供应商惯用的键名（如 `KIMI_API_KEY`）写在 `[providers.<name>.env]` 里，作为 `api_key` / `base_url` 的备用来源。这个子表**只在配置文件里读取**，不会修改 shell 环境：
 

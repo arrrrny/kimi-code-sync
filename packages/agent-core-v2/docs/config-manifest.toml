@@ -470,6 +470,8 @@ merge_all_available_skills = true
   # api_keys: record<string, object>
   # active_api_key_id: string
   # rotate_keys: boolean
+  # throttle_multiplier: number
+  # request_delay_in_ms: integer
   # oauth: object
     # storage: "file" | "keyring"
     # key: string

@@ -146,6 +146,8 @@ Each entry in the `providers` table defines an API provider, keyed by a unique n
 | `api_keys` | `table<string, table>` | No | Named API keys; each entry has `key`, `name`, and an optional `proxy_url` |
 | `active_api_key_id` | `string` | No | ID of the active key in `api_keys` |
 | `rotate_keys` | `boolean` | No | Advance to the next key when the active one is rejected; see [Multiple API keys and automatic rotation](./providers.md#multiple-api-keys-and-automatic-rotation) |
+| `throttle_multiplier` | `number` | No | Multiplier for the wait before a rate-limit (`429`) retry; see [Request throttling](./providers.md#request-throttling) |
+| `request_delay_in_ms` | `integer` | No | Fixed delay in milliseconds before every request to this provider |
 
 **`env` sub-table**: You can write provider-conventional key names (such as `KIMI_API_KEY`) inside `[providers.<name>.env]` as a fallback source for `api_key` / `base_url`. This sub-table is **read only from the config file** and does not modify the shell environment:
 

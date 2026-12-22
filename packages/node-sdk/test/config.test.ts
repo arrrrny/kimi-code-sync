@@ -310,6 +310,28 @@ name = "personal"
     });
   });
 
+  it('carries provider throttle settings through a read/write cycle', () => {
+    const config = parseConfigString(`
+[providers.kilo]
+type = "openai"
+throttle_multiplier = 3
+request_delay_in_ms = 250
+`);
+
+    expect(config.providers['kilo']).toMatchObject({
+      throttleMultiplier: 3,
+      requestDelayInMs: 250,
+    });
+
+    const written = configToTomlData(config) as {
+      providers: Record<string, Record<string, unknown>>;
+    };
+    expect(written.providers['kilo']).toMatchObject({
+      throttle_multiplier: 3,
+      request_delay_in_ms: 250,
+    });
+  });
+
   it('carries provider free_models_only through a read/write cycle', () => {
     const config = parseConfigString(`
 [providers.kilo]
