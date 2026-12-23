@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { contentsOf } from '@moonshot-ai/core/llm/requester';
+
 import {
   ProviderRegistriesSectionSchema,
   ProvidersSectionSchema,
@@ -76,6 +78,92 @@ describe('providers TOML transforms', () => {
     ) as Record<string, Record<string, unknown>>;
     expect(next['acme']).toEqual({ type: 'openai', api_key: 'sk-new' });
   });
+
+  it('carries rotate_keys through the transform and the provider schema', () => {
+    const from = providersFromToml({
+      kilo: { type: 'openai', rotate_keys: true },
+    }) as Record<string, unknown>;
+    const parsed = ProvidersSectionSchema.parse(from);
+    expect(parsed['kilo']).toEqual({ type: 'openai', rotateKeys: true });
+
+    const back = providersToToml(parsed, {
+      kilo: { type: 'openai', rotate_keys: true },
+    }) as Record<string, Record<string, unknown>>;
+    expect(back['kilo']).toEqual({ type: 'openai', rotate_keys: true });
+  });
+
+  it('carries throttle settings through the transform and the provider schema', () => {
+    const raw = {
+      kilo: { type: 'openai', throttle_multiplier: 3, request_delay_in_ms: 250 },
+    };
+    const from = providersFromToml(raw) as Record<string, unknown>;
+    const parsed = ProvidersSectionSchema.parse(from);
+    expect(parsed['kilo']).toEqual({
+      type: 'openai',
+      throttleMultiplier: 3,
+      requestDelayInMs: 250,
+    });
+
+    const back = providersToToml(parsed, raw) as Record<string, Record<string, unknown>>;
+    expect(back['kilo']).toEqual(raw['kilo']);
+  });
+
+  it('rejects a non-positive throttle multiplier and a negative request delay', () => {
+    expect(() =>
+      ProvidersSectionSchema.parse({ kilo: { type: 'openai', throttleMultiplier: 0 } }),
+    ).toThrow();
+    expect(() =>
+      ProvidersSectionSchema.parse({ kilo: { type: 'openai', requestDelayInMs: -1 } }),
+    ).toThrow();
+  });
+
+  it('round-trips a key entry proxy_url and preserves unknown key fields', () => {
+    const raw = {
+      kilo: {
+        type: 'openai',
+        api_keys: {
+          key1: {
+            key: 'sk-alpha',
+            name: 'work',
+            proxy_url: 'http://127.0.0.1:8081',
+            quota_tier: 'gold',
+          },
+          key2: { key: 'sk-beta', name: 'personal' },
+        },
+      },
+    };
+    const from = providersFromToml(raw) as Record<string, unknown>;
+    const parsed = ProvidersSectionSchema.parse(from);
+    expect(parsed['kilo']?.apiKeys).toEqual({
+      key1: { key: 'sk-alpha', name: 'work', proxyUrl: 'http://127.0.0.1:8081' },
+      key2: { key: 'sk-beta', name: 'personal' },
+    });
+
+    const back = providersToToml(parsed, raw) as Record<string, Record<string, unknown>>;
+    expect(back['kilo']?.['api_keys']).toEqual({
+      key1: {
+        key: 'sk-alpha',
+        name: 'work',
+        proxy_url: 'http://127.0.0.1:8081',
+        quota_tier: 'gold',
+      },
+      key2: { key: 'sk-beta', name: 'personal' },
+    });
+  });
+
+  it('treats an empty key proxy_url as absent on read and on write', () => {
+    const raw = {
+      kilo: {
+        type: 'openai',
+        api_keys: { key1: { key: 'sk-alpha', name: 'work', proxy_url: '   ' } },
+      },
+    };
+    const parsed = ProvidersSectionSchema.parse(providersFromToml(raw));
+    expect(parsed['kilo']?.apiKeys).toEqual({ key1: { key: 'sk-alpha', name: 'work' } });
+
+    const back = providersToToml(parsed, raw) as Record<string, Record<string, unknown>>;
+    expect(back['kilo']?.['api_keys']).toEqual({ key1: { key: 'sk-alpha', name: 'work' } });
+  });
 });
 
 describe('provider_registries TOML transforms', () => {
@@ -115,6 +203,17 @@ describe('provider_registries TOML transforms', () => {
   });
 });
 
+const KEYED_PROVIDER: ProviderConfig = {
+  type: 'openai',
+  apiKey: 'sk-legacy',
+  apiKeys: {
+    key1: { key: 'sk-alpha', name: 'work' },
+    key2: { key: 'sk-beta', name: 'personal' },
+  },
+  activeApiKeyId: 'key1',
+  proxyUrl: 'http://127.0.0.1:8080',
+};
+
 describe('ProviderCatalogService', () => {
   function createService(providers: Readonly<Record<string, ProviderConfig>> = {}): ProviderCatalogService {
     const service = new ProviderCatalogService();
@@ -122,6 +221,31 @@ describe('ProviderCatalogService', () => {
     service.loadModelRecords({}, undefined);
     return service;
   }
+
+  it('carries provider throttle settings into the requester policy', () => {
+    const service = new ProviderCatalogService();
+    service.loadProviderConfigs(
+      {
+        acme: {
+          type: 'openai',
+          baseUrl: 'https://api.example.test/v1',
+          throttleMultiplier: 3,
+          requestDelayInMs: 250,
+        },
+      },
+      undefined,
+    );
+    service.loadModelRecords(
+      { m: { provider: 'acme', model: 'gpt-test', maxContextSize: 8192 } },
+      undefined,
+    );
+
+    const requester = service.createRequester(service.get('m'));
+    expect(contentsOf(requester).policy?.retry).toEqual({
+      throttleMultiplier: 3,
+      requestDelayInMs: 250,
+    });
+  });
 
   it('resolves ready on the first loadAll and gates mutations on it', async () => {
     const service = new ProviderCatalogService();
@@ -207,12 +331,51 @@ describe('ProviderCatalogService', () => {
     expect(pointerEvents).toEqual(['moonshot', undefined]);
   });
 
+  it('setActiveApiKey advances the cursor only after the persist chain ran', async () => {
+    const service = createService({ kilo: KEYED_PROVIDER });
+    const persistedActiveKeys: Array<string | undefined> = [];
+    service.onDidChangeProviders((e) => {
+      e.waitUntil(
+        Promise.resolve().then(() => {
+          persistedActiveKeys.push(service.getProviderConfig('kilo')?.activeApiKeyId);
+        }),
+      );
+    });
+
+    await service.setActiveApiKey('kilo', 'key2');
+    expect(persistedActiveKeys).toEqual(['key2']);
+    expect(service.getProviderConfig('kilo')?.activeApiKeyId).toBe('key2');
+  });
+
+  it('setActiveApiKey leaves every other field and every other provider untouched', async () => {
+    const service = createService({ kilo: KEYED_PROVIDER, other: { type: 'kimi' } });
+
+    await service.setActiveApiKey('kilo', 'key2');
+
+    expect(service.getProviderConfig('kilo')).toEqual({ ...KEYED_PROVIDER, activeApiKeyId: 'key2' });
+    expect(service.getProviderConfig('other')).toEqual({ type: 'kimi' });
+  });
+
+  it('setActiveApiKey keeps the advanced key in memory when a persist listener fails', async () => {
+    const service = createService({ kilo: KEYED_PROVIDER });
+    service.onDidChangeProviders((e) => {
+      e.waitUntil(Promise.reject(new Error('persist failed')));
+    });
+
+    const outcome = await service.setActiveApiKey('kilo', 'key2').then(
+      () => 'resolved',
+      () => 'rejected',
+    );
+    expect(outcome).toBe('resolved');
+    expect(service.getProviderConfig('kilo')?.activeApiKeyId).toBe('key2');
+  });
+
   it('a mutation resolves only after the listeners’ waitUntil work completes', async () => {
     const service = createService();
     let persistDone = false;
     service.onDidChangeProviders((e) => {
       e.waitUntil(
-        new Promise<void>((resolve) => setTimeout(resolve, 50)).then(() => {
+        Promise.resolve().then(() => {
           persistDone = true;
         }),
       );

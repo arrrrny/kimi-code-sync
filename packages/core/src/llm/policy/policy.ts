@@ -19,14 +19,16 @@ import {
   createRecoveryMemory,
   proposeFirst,
   type LlmRecovery,
+  type LlmRecoveryEntry,
   type LlmRecoveryMemory,
   type LlmRecoveryRecord,
+  exhaustedRecovery,
 } from './recovery';
 import type { LlmResolver } from './resolver';
 import {
-  readRetryAfterMs,
   resolveMaxAttempts,
-  retryBackoffDelay,
+  resolveRequestDelayInMs,
+  retryWaitMs,
   shouldRetry,
   type LlmRetryable,
   type LlmRetryOptions,
@@ -267,6 +269,15 @@ export async function runLlmRequest(
   return outcome;
 }
 
+async function applyRecovery(proposal: LlmRecoveryEntry): Promise<Error | undefined> {
+  try {
+    await proposal.beforeNextAttempt?.();
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+}
+
 /**
  * Drives the attempts of one LLM request.
  *
@@ -301,6 +312,7 @@ async function runAttempts(
   const ledger = createRecoveryLedger(recoveries.read(request));
   let attempt = 1;
   const maxAttempts = resolveMaxAttempts(policy.retry);
+  const requestDelayInMs = resolveRequestDelayInMs(policy.retry);
   while (!signal.aborted) {
     const recoveredRequest = ledger.apply(request);
     let resolvedRequest = recoveredRequest;
@@ -334,6 +346,9 @@ async function runAttempts(
       };
     }
 
+    if (requestDelayInMs > 0 && !(await delay(requestDelayInMs, signal))) {
+      return { type: 'aborted', message: null, usage: undefined };
+    }
     control.onAttempt?.(resolvedRequest, { appliedRecoveries: ledger.applied });
     const requested: LlmRunEvent = llmRequestedEvent(resolvedRequest, attempt);
     log.info({ ...requested }, 'llm event');
@@ -363,17 +378,29 @@ async function runAttempts(
       endpoint: recoveryRequest.endpoint,
       rawError: result.rawError,
       signal,
+      attempt,
+      maxAttempts,
     });
     if (proposal !== undefined) {
-      proposal.beforeNextAttempt?.();
-      ledger.record(proposal);
-      recoveries.record(request, proposal);
+      const failure = await applyRecovery(proposal);
+      const record: LlmRecoveryEntry = {
+        ...proposal,
+        action: proposal.action,
+        detail:
+          failure === undefined
+            ? proposal.detail
+            : `${proposal.detail ?? proposal.action} could not be applied: ${failure.message}`,
+        failed: failure === undefined ? undefined : true,
+      };
+      ledger.record(record);
+      recoveries.record(request, record);
       attempt = 1;
       const retry: LlmRunEvent = {
         type: 'llm.retry',
         reason: 'recovery',
-        strategy: proposal.strategy,
-        action: proposal.action,
+        strategy: record.strategy,
+        action: record.action,
+        detail: record.detail,
         ...failedAttemptOf(result),
       };
       log.info({ ...retry }, 'llm event');
@@ -385,7 +412,7 @@ async function runAttempts(
     }
 
     if (rejection === undefined && shouldRetry(policy.retry, attempt, result.error, listOf(policy.retryables))) {
-      const delayMs = readRetryAfterMs(result.error) ?? retryBackoffDelay(attempt - 1);
+      const delayMs = retryWaitMs(result.error, attempt - 1, policy.retry);
       const retry: LlmRunEvent = {
         type: 'llm.retry',
         reason: 'backoff',
@@ -404,6 +431,31 @@ async function runAttempts(
       continue;
     }
 
+    const exhausted = exhaustedRecovery(listOf(policy.recoveries), {
+      error: result.error,
+      request: recoveryRequest,
+      appliedRecoveries: ledger.applied,
+      endpoint: recoveryRequest.endpoint,
+      attempt,
+      maxAttempts,
+    });
+    if (exhausted !== undefined) {
+      onEvent?.({
+        type: 'llm.retry',
+        reason: 'recovery',
+        strategy: exhausted.strategy,
+        action: exhausted.action,
+        detail: exhausted.detail,
+        error: result.error,
+        message: result.message,
+        usage: result.usage,
+        headers: result.headers,
+        finish: result.finish,
+        messageId: result.messageId,
+        requestId: result.requestId,
+        timing: result.timing,
+      });
+    }
     log.error(
       {
         kind: result.error.kind,

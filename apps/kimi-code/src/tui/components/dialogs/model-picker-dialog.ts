@@ -30,6 +30,7 @@ import {
   type TuiPointerEvent,
 } from '@moonshot-ai/pi-tui/dom';
 
+import { FAVORITE_MARK } from '#/tui/constant/symbols';
 import { currentTheme, type ColorPalette } from '#/tui/theme';
 import { contrastingTextColor } from '#/tui/theme/color-mix';
 import { documentTheme } from '#/tui/theme/dom-color';
@@ -53,6 +54,8 @@ import {
 import type { TabbedModelSelectorOptions } from './tabbed-model-selector';
 
 const DEFAULT_TITLE = 'Select a model';
+const FAVORITES_TAB_LABEL = 'Favorites';
+const FAVORITES_EMPTY_MESSAGE = 'No favorites yet — highlight a model and press Shift+A to add it';
 const BRACKET_PASTE_START = '\u001B[200~';
 const BRACKET_PASTE_END = '\u001B[201~';
 const DOUBLE_CLICK_WINDOW_MS = 480;
@@ -121,6 +124,7 @@ interface ModelItem {
 }
 
 type ProviderTab =
+  | { readonly key: 'favorites'; readonly label: 'Favorites'; readonly providerId: undefined }
   | { readonly key: 'all'; readonly label: 'All'; readonly providerId: undefined }
   | { readonly key: `provider:${string}`; readonly label: string; readonly providerId: string };
 
@@ -251,9 +255,16 @@ function buildModelItems(
   });
 }
 
-function buildProviderTabs(items: readonly ModelItem[]): readonly ProviderTab[] {
+function buildProviderTabs(
+  items: readonly ModelItem[],
+  withFavorites: boolean,
+): readonly ProviderTab[] {
   const seen = new Set<string>();
-  const tabs: ProviderTab[] = [{ key: 'all', label: 'All', providerId: undefined }];
+  const tabs: ProviderTab[] = [];
+  if (withFavorites) {
+    tabs.push({ key: 'favorites', label: FAVORITES_TAB_LABEL, providerId: undefined });
+  }
+  tabs.push({ key: 'all', label: 'All', providerId: undefined });
   for (const item of items) {
     if (!seen.has(item.providerId)) {
       seen.add(item.providerId);
@@ -451,6 +462,7 @@ interface ModelRowNode {
   readonly nameBlock: TextBlock;
   readonly markerSpan: Span;
   readonly nameSpan: Span;
+  readonly favoriteSpan: Span;
   readonly currentBlock: TextBlock;
   readonly metaText: TextBlock;
   readonly rightGutter: TextBlock;
@@ -460,6 +472,8 @@ interface ListRenderContext {
   readonly selectedIndex: number;
   readonly currentAlias: string;
   readonly showProvider: boolean;
+  readonly favoriteAliases: ReadonlySet<string>;
+  readonly emptyMessage?: string;
 }
 
 class ModelListView extends ScrollView {
@@ -472,6 +486,8 @@ class ModelListView extends ScrollView {
   private selectedIndex = 0;
   private currentAlias = '';
   private showProvider = false;
+  private favoriteAliases: ReadonlySet<string> = new Set();
+  private emptyMessage: string | undefined;
   private hoveredIndex = -1;
   private armedIndex = -1;
   private lastClickAlias = '';
@@ -519,7 +535,7 @@ class ModelListView extends ScrollView {
     if (items.length === 0) {
       this.rowNodes = [];
       this.replaceChildren(
-        singleLine('   No matching models', {
+        singleLine(`   ${this.emptyMessage ?? 'No matching models'}`, {
           color: TEXT_MUTED_UI,
           userSelect: 'none',
         }),
@@ -582,6 +598,8 @@ class ModelListView extends ScrollView {
     this.selectedIndex = ctx.selectedIndex;
     this.currentAlias = ctx.currentAlias;
     this.showProvider = ctx.showProvider;
+    this.favoriteAliases = ctx.favoriteAliases;
+    this.emptyMessage = ctx.emptyMessage;
   }
 
   private createRowNode(item: ModelItem, index: number): ModelRowNode {
@@ -598,6 +616,8 @@ class ModelListView extends ScrollView {
     const nameSpan = span(item.name, { userSelect: 'none' });
     const nameBlock = singleLine('', { userSelect: 'none' });
     nameBlock.append(markerSpan, nameSpan);
+    const favoriteSpan = span('', { color: themeColor('warning'), userSelect: 'none' });
+    nameBlock.append(favoriteSpan);
     const currentBlock = singleLine('', {
       color: themeColor('success'),
       height: 1,
@@ -629,6 +649,7 @@ class ModelListView extends ScrollView {
       nameBlock,
       markerSpan,
       nameSpan,
+      favoriteSpan,
       currentBlock,
       metaText,
       rightGutter,
@@ -695,6 +716,8 @@ class ModelListView extends ScrollView {
     node.nameSpan.textContent = node.item.name;
     node.nameSpan.style.color = themeColor(isSelected ? 'textStrong' : 'text');
     node.nameSpan.style.bold = isSelected;
+
+    node.favoriteSpan.textContent = this.favoriteAliases.has(node.item.alias) ? ` ${FAVORITE_MARK}` : '';
 
     const currentLabel = isCurrent ? CURRENT_LABEL : '';
     node.currentBlock.textContent = currentLabel;
@@ -1054,6 +1077,8 @@ export class ModelPickerDialog implements Component, Focusable {
   private readonly allItems: readonly ModelItem[];
   private readonly tabs: readonly ProviderTab[];
   private readonly providerCount: number;
+  private readonly favoritesEnabled: boolean;
+  private favoriteAliases: readonly string[];
   private readonly thinkingOverrides = new Map<string, string>();
   private readonly dialog = new Dialog();
   private readonly headerBox = new Box();
@@ -1104,14 +1129,23 @@ export class ModelPickerDialog implements Component, Focusable {
     this.state = state;
     this.opts = opts;
     this.allItems = buildModelItems(opts.models, opts.providers);
-    this.tabs = buildProviderTabs(this.allItems);
-    this.providerCount = Math.max(0, this.tabs.length - 1);
+    this.favoritesEnabled = opts.favoriteAliases !== undefined;
+    this.favoriteAliases = opts.favoriteAliases ?? [];
+    this.tabs = buildProviderTabs(this.allItems, this.favoritesEnabled);
+    this.providerCount = this.tabs.filter((tab) => tab.providerId !== undefined).length;
 
     const requestedTab =
       this.providerCount > 1 && opts.initialTabId !== undefined
         ? this.tabs.find((tab) => tab.providerId === opts.initialTabId)
         : undefined;
     this.activeTabKey = requestedTab?.key ?? 'all';
+    if (
+      requestedTab === undefined &&
+      this.favoritesEnabled &&
+      this.itemsForTab('favorites').length > 0
+    ) {
+      this.activeTabKey = 'favorites';
+    }
 
     const initialPool = this.itemsForTab(this.activeTabKey);
     const candidate = opts.selectedValue ?? opts.currentValue;
@@ -1255,7 +1289,7 @@ export class ModelPickerDialog implements Component, Focusable {
     this.searchRow.append(this.searchInputWrap, this.searchCountText, this.clearBtn);
 
     this.tabBar = new ProviderTabBar(host, (tabKey) => this.switchTab(tabKey));
-    const showTabs = this.providerCount > 1;
+    const showTabs = this.tabs.length > 1;
     this.tabBar.hidden = !showTabs;
 
     this.headerBox.append(
@@ -1337,6 +1371,12 @@ export class ModelPickerDialog implements Component, Focusable {
     this.dialog.close();
   }
 
+  setFavoriteAliases(favorites: readonly string[]): void {
+    this.favoriteAliases = [...favorites];
+    if (this.closed) return;
+    this.syncUI({ revealRow: true });
+  }
+
   render(): string[] {
     return [];
   }
@@ -1373,7 +1413,7 @@ export class ModelPickerDialog implements Component, Focusable {
       this.close();
       return;
     }
-    if (this.providerCount > 1) {
+    if (this.tabs.length > 1) {
       if (matchesKey(data, Key.tab)) {
         this.stepTab(1);
         return;
@@ -1382,6 +1422,12 @@ export class ModelPickerDialog implements Component, Focusable {
         this.stepTab(-1);
         return;
       }
+    }
+
+    if (this.opts.onToggleFavorite !== undefined && matchesKey(data, Key.shift('a'))) {
+      const selected = this.filteredChoices()[this.selectedIndex];
+      if (selected !== undefined) this.opts.onToggleFavorite(selected.alias);
+      return;
     }
 
     const choices = this.filteredChoices();
@@ -1500,6 +1546,15 @@ export class ModelPickerDialog implements Component, Focusable {
   }
 
   private itemsForTab(tabKey: ProviderTab['key']): readonly ModelItem[] {
+    if (tabKey === 'favorites') {
+      const byAlias = new Map(this.allItems.map((item) => [item.alias, item]));
+      const favorites: ModelItem[] = [];
+      for (const alias of this.favoriteAliases) {
+        const item = byAlias.get(alias);
+        if (item !== undefined) favorites.push(item);
+      }
+      return favorites;
+    }
     const tab = this.tabs.find((entry) => entry.key === tabKey);
     if (tab?.providerId === undefined) return this.allItems;
     return this.allItems.filter((item) => item.providerId === tab.providerId);
@@ -1660,7 +1715,7 @@ export class ModelPickerDialog implements Component, Focusable {
       this.clearBtn.hidden = true;
     }
 
-    if (this.providerCount > 1) {
+    if (this.tabs.length > 1) {
       this.tabBar.setTabs(this.tabs, this.activeTabKey, options.revealTab === true);
     }
 
@@ -1671,6 +1726,11 @@ export class ModelPickerDialog implements Component, Focusable {
       selectedIndex: this.selectedIndex,
       currentAlias: this.opts.currentValue,
       showProvider,
+      favoriteAliases: new Set(this.favoriteAliases),
+      emptyMessage:
+        this.activeTabKey === 'favorites' && this.favoriteAliases.length === 0
+          ? FAVORITES_EMPTY_MESSAGE
+          : undefined,
     };
 
     if (options.selectionOnly === true) {
@@ -1693,7 +1753,7 @@ export class ModelPickerDialog implements Component, Focusable {
     this.footerBar.update({
       allowSessionOnly: this.opts.onSessionOnlySelect !== undefined,
       showThinkingHint: this.opts.thinkingControl !== false,
-      showProviderHint: this.providerCount > 1,
+      showProviderHint: this.tabs.length > 1,
       hasModel: selectedItem !== undefined,
     });
     this.fitHeight(dialogWidth, dialogHeight);
@@ -1730,7 +1790,7 @@ export class ModelPickerDialog implements Component, Focusable {
     this.warningText.style.textWrap = singleLineWarning ? 'nowrap' : 'wrap';
     this.warningText.style.textOverflow = singleLineWarning ? 'ellipsis' : undefined;
     this.afterTitleSpacer.hidden = compact;
-    this.searchTabSpacer.hidden = this.providerCount <= 1 || compact;
+    this.searchTabSpacer.hidden = this.tabs.length <= 1 || compact;
     this.beforeListSpacer.hidden = density >= DENSITY.noSpacers;
     this.list.style.minHeight = listRows;
     this.afterListSpacer.hidden = density >= DENSITY.noSpacers;

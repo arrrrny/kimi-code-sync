@@ -5,6 +5,11 @@ import { createMediaDegradeRecovery } from '#/llm/builtin/policy/media-degrade';
 import { openAIProtocol } from '#/llm/builtin/protocol/openai/index';
 import { mergeLlmPolicies } from '#/llm/policy/policy';
 import type { LlmRecovery } from '#/llm/policy/recovery';
+import {
+  isRateLimitError,
+  resolveRequestDelayInMs,
+  resolveThrottleMultiplier,
+} from '#/llm/policy/retry';
 
 import {
   aimockEndpoint,
@@ -561,5 +566,202 @@ describe('LLM retry boundaries', () => {
       finish: undefined,
       request: {} as never,
     })).toMatchObject({ message: 'empty' });
+  });
+
+  it('multiplies the Retry-After wait of a 429 retry by the throttle multiplier', async () => {
+    const controller = new AbortController();
+    server().llm.on({ predicate: () => true }, rawMockResponse('openai-chat', {
+      status: 429,
+      headers: { 'retry-after': '1' },
+      json: { error: { message: 'slow down', type: 'rate_limit_error' } },
+    }));
+
+    const result = await runGenerate(openAIProtocol, {
+      module: testModule(),
+      endpoint: aimockEndpoint(server().url),
+      signal: controller.signal,
+      policy: { retry: { maxAttemptsPerStep: 2, throttleMultiplier: 3 } },
+      onEvent: (event) => {
+        if (event.type === 'llm.retry') controller.abort('measured');
+      },
+    });
+
+    expect(result.events.find((event) => event.type === 'llm.retry')).toMatchObject({
+      reason: 'backoff',
+      delayMs: 3000,
+    });
+  });
+
+  it('multiplies the exponential backoff of a 429 retry without Retry-After', async () => {
+    const controller = new AbortController();
+    server().llm.on({ predicate: () => true }, rawMockResponse('openai-chat', {
+      status: 429,
+      json: { error: { message: 'slow down', type: 'rate_limit_error' } },
+    }));
+
+    const result = await runGenerate(openAIProtocol, {
+      module: testModule(),
+      endpoint: aimockEndpoint(server().url),
+      signal: controller.signal,
+      policy: { retry: { maxAttemptsPerStep: 2, throttleMultiplier: 2 } },
+      onEvent: (event) => {
+        if (event.type === 'llm.retry') controller.abort('measured');
+      },
+    });
+
+    const retry = result.events.find((event) => event.type === 'llm.retry');
+    if (retry?.type !== 'llm.retry' || retry.reason !== 'backoff') throw new Error('expected a backoff retry event');
+    expect(retry.delayMs).toBeGreaterThanOrEqual(1000);
+    expect(retry.delayMs).toBeLessThan(1250);
+  });
+
+  it('does not multiply the wait of a non-429 retry', async () => {
+    const controller = new AbortController();
+    server().llm.on({ predicate: () => true }, rawMockResponse('openai-chat', {
+      status: 500,
+      json: { error: { message: 'boom', type: 'server_error' } },
+    }));
+
+    const result = await runGenerate(openAIProtocol, {
+      module: testModule(),
+      endpoint: aimockEndpoint(server().url),
+      signal: controller.signal,
+      policy: { retry: { maxAttemptsPerStep: 2, throttleMultiplier: 4 } },
+      onEvent: (event) => {
+        if (event.type === 'llm.retry') controller.abort('measured');
+      },
+    });
+
+    const retry = result.events.find((event) => event.type === 'llm.retry');
+    if (retry?.type !== 'llm.retry' || retry.reason !== 'backoff') throw new Error('expected a backoff retry event');
+    expect(retry.delayMs).toBeGreaterThanOrEqual(500);
+    expect(retry.delayMs).toBeLessThan(625);
+  });
+
+  it('keeps the 429 wait unchanged when no throttle multiplier is configured', async () => {
+    const controller = new AbortController();
+    server().llm.on({ predicate: () => true }, rawMockResponse('openai-chat', {
+      status: 429,
+      headers: { 'retry-after': '1' },
+      json: { error: { message: 'slow down', type: 'rate_limit_error' } },
+    }));
+
+    const result = await runGenerate(openAIProtocol, {
+      module: testModule(),
+      endpoint: aimockEndpoint(server().url),
+      signal: controller.signal,
+      policy: { retry: { maxAttemptsPerStep: 2 } },
+      onEvent: (event) => {
+        if (event.type === 'llm.retry') controller.abort('measured');
+      },
+    });
+
+    expect(result.events.find((event) => event.type === 'llm.retry')).toMatchObject({
+      reason: 'backoff',
+      delayMs: 1000,
+    });
+  });
+
+  it('waits the configured request delay before a request', async () => {
+    server().llm.on({ predicate: () => true }, rawMockResponse('openai-chat', {
+      sse: { events: [openAIChunk({ content: 'ok' }, { finishReason: 'stop' })] },
+    }));
+
+    const startedAt = performance.now();
+    const result = await runGenerate(openAIProtocol, {
+      module: testModule(),
+      endpoint: aimockEndpoint(server().url),
+      policy: { retry: { requestDelayInMs: 60 } },
+    });
+    const elapsed = performance.now() - startedAt;
+
+    expect(doneOutcome(result.outcome).message.content).toEqual([{ type: 'text', text: 'ok' }]);
+    expect(elapsed).toBeGreaterThanOrEqual(55);
+  });
+
+  it('waits the configured request delay before every retry attempt too', async () => {
+    const replies = [
+      rawMockResponse('openai-chat', {
+        status: 429,
+        headers: { 'retry-after': '0.001' },
+        json: { error: { message: 'slow down', type: 'rate_limit_error' } },
+      }),
+      rawMockResponse('openai-chat', {
+        sse: { events: [openAIChunk({ content: 'ok' }, { finishReason: 'stop' })] },
+      }),
+    ];
+    let sends = 0;
+    server().llm.on(
+      { predicate: () => true },
+      () => replies[Math.min(sends++, replies.length - 1)]!,
+    );
+
+    let retryAt: number | undefined;
+    let secondRequestAt: number | undefined;
+    const result = await runGenerate(openAIProtocol, {
+      module: testModule(),
+      endpoint: aimockEndpoint(server().url),
+      policy: { retry: { maxAttemptsPerStep: 2, requestDelayInMs: 40 } },
+      onEvent: (event) => {
+        if (event.type === 'llm.retry') retryAt = performance.now();
+        if (event.type === 'llm.requested' && retryAt !== undefined) {
+          secondRequestAt = performance.now();
+        }
+      },
+    });
+
+    expect(result.events.filter((event) => event.type === 'llm.requested')).toHaveLength(2);
+    if (retryAt === undefined || secondRequestAt === undefined) {
+      throw new Error('expected a retry followed by a second request');
+    }
+    expect(secondRequestAt - retryAt).toBeGreaterThanOrEqual(35);
+  });
+
+  it('aborts during the request delay instead of waiting it out', async () => {
+    server().llm.on({ predicate: () => true }, rawMockResponse('openai-chat', {
+      sse: { events: [openAIChunk({ content: 'never' }, { finishReason: 'stop' })] },
+    }));
+    const controller = new AbortController();
+    queueMicrotask(() => controller.abort('stop during delay'));
+
+    const startedAt = performance.now();
+    const result = await runGenerate(openAIProtocol, {
+      module: testModule(),
+      endpoint: aimockEndpoint(server().url),
+      signal: controller.signal,
+      policy: { retry: { requestDelayInMs: 60_000 } },
+    });
+    const elapsed = performance.now() - startedAt;
+
+    expect(result.outcome).toMatchObject({ type: 'aborted' });
+    expect(elapsed).toBeLessThan(5000);
+  });
+});
+
+describe('retry option helpers', () => {
+  it('resolves the throttle multiplier with 1 as the fallback', () => {
+    expect(resolveThrottleMultiplier(undefined)).toBe(1);
+    expect(resolveThrottleMultiplier({})).toBe(1);
+    expect(resolveThrottleMultiplier({ throttleMultiplier: 3 })).toBe(3);
+    expect(resolveThrottleMultiplier({ throttleMultiplier: 0.5 })).toBe(0.5);
+    expect(resolveThrottleMultiplier({ throttleMultiplier: 0 })).toBe(1);
+    expect(resolveThrottleMultiplier({ throttleMultiplier: -2 })).toBe(1);
+    expect(resolveThrottleMultiplier({ throttleMultiplier: Number.NaN })).toBe(1);
+  });
+
+  it('resolves the request delay with 0 as the fallback', () => {
+    expect(resolveRequestDelayInMs(undefined)).toBe(0);
+    expect(resolveRequestDelayInMs({})).toBe(0);
+    expect(resolveRequestDelayInMs({ requestDelayInMs: 250 })).toBe(250);
+    expect(resolveRequestDelayInMs({ requestDelayInMs: 12.6 })).toBe(13);
+    expect(resolveRequestDelayInMs({ requestDelayInMs: -5 })).toBe(0);
+    expect(resolveRequestDelayInMs({ requestDelayInMs: Number.NaN })).toBe(0);
+  });
+
+  it('classifies rate-limit failures by kind or 429 status', () => {
+    expect(isRateLimitError({ kind: 'rate_limit', message: 'x', retryable: true, requestId: null, retryAfterMs: null, headers: null })).toBe(true);
+    expect(isRateLimitError({ kind: 'status', message: 'x', statusCode: 429, retryable: true, requestId: null, retryAfterMs: null, headers: null })).toBe(true);
+    expect(isRateLimitError({ kind: 'status', message: 'x', statusCode: 500, retryable: true, requestId: null, retryAfterMs: null, headers: null })).toBe(false);
+    expect(isRateLimitError({ kind: 'connection', message: 'x', retryable: true })).toBe(false);
   });
 });

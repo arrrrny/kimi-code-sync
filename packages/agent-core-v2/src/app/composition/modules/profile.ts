@@ -5,6 +5,8 @@ import { IAgentChangeNotifierService } from '#/agent/changeNotifier/changeNotifi
 import { AgentChangeNotifierService } from '#/agent/changeNotifier/changeNotifierService';
 import { IAgentCommandService } from '#/agent/command/agentCommand';
 import { AgentCommandService } from '#/agent/command/agentCommandService';
+import { IAgentKeyRotationService } from '#/agent/keyRotation/keyRotation';
+import { AgentKeyRotationService } from '#/agent/keyRotation/keyRotationService';
 import { IAgentProfileService } from '#/agent/profile/profile';
 import { AgentProfileService } from '#/agent/profile/profileService';
 import { IAgentIdentity } from '#/app/agentIdentity/agentIdentity';
@@ -59,6 +61,7 @@ export function profileModule(): CompositionModule {
     },
     agent: (add) => {
       add(IAgentCommandService, AgentCommandService, ScopeActivation.OnScopeCreated, 'command');
+      add(IAgentKeyRotationService, AgentKeyRotationService, ScopeActivation.OnScopeCreated, 'keyRotation');
       add(IAgentAgentsMdReminderService, AgentAgentsMdReminderService, ScopeActivation.OnScopeCreated, 'agentsMdReminder');
       add(IAgentChangeNotifierService, AgentChangeNotifierService, ScopeActivation.OnScopeCreated, 'changeNotifier');
       add(IAgentProfileService, AgentProfileService, ScopeActivation.OnScopeCreated, 'profile');

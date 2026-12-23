@@ -46,6 +46,20 @@ const MANY = Object.fromEntries(
   Array.from({ length: 11 }, (_, index) => [`team-${String(index)}`, { baseUrl: `https://team-${String(index)}.test` }]),
 ) as unknown as Record<string, ProviderConfig>;
 
+const WITH_KEYS = {
+  ...PROVIDERS,
+  acme: {
+    baseUrl: 'https://acme.test',
+    displayName: 'Acme Gateway',
+    apiKeys: {
+      key1: { key: 'sk-alpha-secret-value', name: 'work', proxyUrl: 'http://127.0.0.1:8081' },
+      key2: { key: 'sk-beta-secret-value', name: 'spare' },
+    },
+    activeApiKeyId: 'key1',
+    rotateKeys: true,
+  },
+} as unknown as Record<string, ProviderConfig>;
+
 function manager(
   providers: Record<string, ProviderConfig>,
   record: (event: string) => void,
@@ -56,6 +70,11 @@ function manager(
     activeProviderId,
     onAdd: () => record('add'),
     onDeleteSource: (ids) => record(`delete ${ids.join(',')}`),
+    onAddKey: () => {},
+    onRemoveKey: () => {},
+    onSetActiveKey: () => {},
+    onSetProxyUrl: () => {},
+    onToggleRotation: () => {},
     onClose: () => record('close'),
   });
 }
@@ -63,7 +82,7 @@ function manager(
 function expectSameAsLines(
   providers: Record<string, ProviderConfig>,
   steps: readonly Step[] = [],
-  width = 60,
+  width = 120,
 ): Promise<readonly string[]> {
   return expectElementsSameAsLines<string>((record) => manager(providers, record), steps, { width });
 }
@@ -92,6 +111,10 @@ describe('ProviderManagerComponent on the new host', () => {
   it('asks before deleting a platform and deletes it on y, as the lines did', async () => {
     const picked = await expectSameAsLines(PROVIDERS, [key(UP), key('d'), key('n'), key('D'), key(ESC), key('D'), key('y')]);
     expect(picked).toEqual(['delete corp-openai,corp-claude']);
+  });
+
+  it('draws the key rows with their masked key, proxy host, active mark and rotation state, as the lines did', async () => {
+    await expectSameAsLines(WITH_KEYS, [key(DOWN), key(DOWN), key(DOWN), key(UP)]);
   });
 
   it('pages the platforms as the lines did', async () => {
@@ -168,7 +191,7 @@ describe('ProviderManagerComponent on the new host', () => {
         }
       }),
     );
-    expect(shown).toEqual(['  ↑↓ navigate · D delete ·...', '  ↑↓ navigate · D delete · E…']);
+    expect(shown).toEqual(['  ↑↓ navigate · D delete ·...', '  ↑↓ navigate · D delete · A…']);
   });
 
   it('copies the platforms and their addresses without the pointer, the current mark or the indentation', async () => {
@@ -177,7 +200,7 @@ describe('ProviderManagerComponent on the new host', () => {
       expect(await copyRows(screen, copies, 'Providers', 'Add New Platform')).toBe(
         [
           'Providers',
-          '↑↓ navigate · D delete · Esc cancel',
+          '↑↓ navigate · D delete · A add key · S set active · R rotate keys · P proxy · Esc cancel',
           '',
           'corp-test',
           'https://corp.test/v1',

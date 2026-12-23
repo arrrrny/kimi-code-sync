@@ -9,6 +9,7 @@ import type { Event } from '#/_base/event';
 export interface FullCompactionInput {
   readonly source: CompactionSource;
   readonly instruction?: string;
+  readonly withHandoff?: boolean;
 }
 
 export interface PendingManualCompaction {
@@ -19,6 +20,7 @@ export interface PendingManualCompaction {
 export interface SubmitManualCompactionInput {
   readonly promptId?: string;
   readonly instruction?: string;
+  readonly withHandoff?: boolean;
 }
 
 export interface SubmitManualCompactionAck {
@@ -53,3 +55,5 @@ export interface IAgentFullCompactionService {
 }
 
 export const IAgentFullCompactionService = createDecorator<IAgentFullCompactionService>('agentFullCompactionService');
+
+export const FULL_COMPACTION_STEP_HOOK_ID = 'full-compaction';

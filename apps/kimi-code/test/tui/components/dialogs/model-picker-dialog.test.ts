@@ -1048,6 +1048,39 @@ describe('ModelPickerDialog on TuiDomScreen', () => {
     state.ui.stop();
   });
 
+  it('keeps the favorites tab and the Shift+A toggle on TuiDomScreen', async () => {
+    const { state, dom, vt } = await startDomHost({ width: 100, height: 30 });
+    state.appState.availableModels = {
+      'kimi-1': makeModel('Kimi Primary', 'managed:kimi-code'),
+      'kimi-2': makeModel('Kimi Helper', 'managed:kimi-code'),
+    };
+    state.appState.model = 'kimi-1';
+    const onToggleFavorite = vi.fn();
+    const dialog = new ModelPickerDialog(dom, state, {
+      models: state.appState.availableModels,
+      currentValue: 'kimi-1',
+      currentThinkingEffort: 'high',
+      favoriteAliases: ['kimi-2'],
+      onToggleFavorite,
+      onSelect: vi.fn(),
+      onCancel: vi.fn(),
+    });
+    dialog.open();
+    const screen = await settle(
+      vt,
+      (s) => s.some((r) => r.includes('★')) && s.some((r) => r.includes('Kimi Helper')),
+    );
+    expect(screen.join('\n')).toContain(' Favorites ');
+    expect(screen.join('\n')).not.toContain('Kimi Primary');
+
+    vt.sendInput('A');
+    await vt.waitForRender();
+    expect(onToggleFavorite).toHaveBeenCalledWith('kimi-2');
+
+    dialog.setFavoriteAliases([]);
+    await settle(vt, (s) => s.some((r) => r.includes('No favorites yet')));
+  });
+
   it('covers /model, /secondary-model, and runModelSelector on TuiDomScreen while keeping TuiAltScreen and TuiMainScreen unchanged', async () => {
     const { state, dom, vt } = await startDomHost({ width: 100, height: 30 });
     state.appState.availableModels = {
@@ -1085,8 +1118,8 @@ describe('ModelPickerDialog on TuiDomScreen', () => {
       (s) => s.some((r) => r.includes('Select a model')) && s.some((r) => r.includes('▪ Kimi Primary')),
     );
     expect(domHost.mountEditorReplacement).not.toHaveBeenCalled();
-    expect(screen.join('\n')).not.toContain(' All ');
-    expect(screen.join('\n')).not.toContain('tab provider');
+    expect(screen.join('\n')).toContain(' Favorites ');
+    expect(screen.join('\n')).toContain(' All ');
     vt.sendInput(ESC);
     await settle(vt, (s) => !s.some((r) => r.includes('Apply ↵')));
 

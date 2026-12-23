@@ -388,7 +388,7 @@ void test('release workflow runs candidate tests directly and supports manual SH
   assert.doesNotMatch(source, /ci-run-id/);
   const ci = readFileSync(fileURLToPath(new URL('../.github/workflows/ci.yml', import.meta.url)), 'utf8');
   const ciOn = parse(ci).on;
-  assert.deepEqual(ciOn.push.branches, ['main', 'release/*']);
+  assert.deepEqual(ciOn.push.branches, ['master', 'main', 'release/*']);
   assert.equal(ciOn.pull_request, null);
 });
 

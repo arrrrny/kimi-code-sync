@@ -21,9 +21,17 @@ export interface ProviderConfig {
   type?: ProviderType;
   apiKey?: string;
   apiKeyEnv?: string;
+  proxyUrl?: string;
+  apiKeys?: Record<string, { key: string; name: string; proxyUrl?: string }>;
+  activeApiKeyId?: string;
+  rotateKeys?: boolean;
+  throttleMultiplier?: number;
+  requestDelayInMs?: number;
   oauth?: OAuthRef;
   env?: Record<string, string>;
+  source?: Record<string, unknown>;
   registry?: string;
+  freeModelsOnly?: boolean;
 }
 
 export type ProvidersSection = Record<string, ProviderConfig>;

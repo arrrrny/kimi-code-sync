@@ -34,11 +34,20 @@ import { handleCopyCommand } from './copy';
 import { handleDesktopCommand } from './desktop';
 import {
   handleCompactCommand,
+  handleCompactThresholdCommand,
+  handleCompactThresholdKCommand,
   handleEditorCommand,
   handleEffortCommand,
   handleModelCommand,
   handlePlanCommand,
   handleSecondaryModelCommand,
+  handleSubstituteModelCommand,
+  handleUpdateAllSessionModelsCommand,
+  handleVisualModelCommand,
+  handleSqueezeModelCommand,
+  handleSqueezeModelSecondaryCommand,
+  handleFallbackModelCommand,
+  handleFallbackModelSecondaryCommand,
   handleThemeCommand,
   showExperimentsPanel,
   showPermissionPicker,
@@ -50,7 +59,7 @@ import { handleFeedbackCommand, showMcpServers, showStatusReport, showUsage } fr
 import { handleAddDirCommand } from './add-dir';
 import { parseSlashInput } from './parse';
 import { handlePluginsCommand } from './plugins';
-import { handleProviderCommand } from './provider';
+import { handleProviderCommand, handleRefreshCatalogCommand } from './provider';
 import {
   findBuiltInSlashCommand,
   resolveSlashCommandAvailability,
@@ -68,6 +77,7 @@ import {
 import {
   handleExportDebugZipCommand,
   handleExportMdCommand,
+  handleForkAndSwitchCommand,
   handleForkCommand,
   handleInitCommand,
   handleTitleCommand,
@@ -85,11 +95,20 @@ export { handleDesktopCommand } from './desktop';
 export { handleAddDirCommand } from './add-dir';
 export {
   handleCompactCommand,
+  handleCompactThresholdCommand,
+  handleCompactThresholdKCommand,
   handleEditorCommand,
   handleEffortCommand,
   handleModelCommand,
   handlePlanCommand,
   handleSecondaryModelCommand,
+  handleSubstituteModelCommand,
+  handleUpdateAllSessionModelsCommand,
+  handleVisualModelCommand,
+  handleSqueezeModelCommand,
+  handleSqueezeModelSecondaryCommand,
+  handleFallbackModelCommand,
+  handleFallbackModelSecondaryCommand,
   handleThemeCommand,
   showModelPicker,
   showExperimentsPanel,
@@ -102,13 +121,6 @@ export { handleFeedbackCommand, showMcpServers, showStatusReport, showUsage } fr
 export { handlePluginsCommand } from './plugins';
 export { handleReloadCommand, handleReloadTuiCommand } from './reload';
 export { handleGoalCommand } from './goal';
-export {
-  handleExportDebugZipCommand,
-  handleExportMdCommand,
-  handleForkCommand,
-  handleInitCommand,
-  handleTitleCommand,
-} from './session';
 export { handleUndoCommand } from './undo';
 export { handleRemoteControlCommand, handleWebCommand } from './web';
 export { handleWorkspaceCommand } from './workspace';
@@ -174,6 +186,7 @@ export interface SlashCommandHost {
   setExitOpenUrl(url: string): void;
   setExitForegroundTask(task: (exitCode: number) => Promise<void>): void;
   showHelpPanel(): void;
+  openMessageQueueManager(): void;
   createNewSession(): Promise<void>;
   environmentForNewSession(): Promise<
     { readonly environmentId: string; readonly environmentCwd?: string } | undefined
@@ -301,9 +314,11 @@ async function ensureSessionForCommand(host: SlashCommandHost): Promise<Session 
 const SESSION_REQUIRING_COMMANDS: ReadonlySet<BuiltinSlashCommandName> = new Set([
   'btw',
   'compact',
+  'compact-with-handoff',
   'export-debug-zip',
   'export-md',
   'fork',
+  'fork-and-switch',
   'goal',
   'init',
   'plan',
@@ -335,8 +350,12 @@ async function handleBuiltInSlashCommand(
       command !== undefined &&
       resolveSlashCommandAvailability(command, args) === 'idle-only'
     ) {
-      if (name === 'compact' && busyReason === 'streaming' && !host.state.appState.isCompacting) {
-        await handleCompactCommand(host, args);
+      if (
+        (name === 'compact' || name === 'compact-with-handoff') &&
+        busyReason === 'streaming' &&
+        !host.state.appState.isCompacting
+      ) {
+        await handleCompactCommand(host, args, { withHandoff: name === 'compact-with-handoff' });
         return;
       }
       host.showError(slashBusyMessage(name, busyReason));
@@ -384,6 +403,9 @@ async function handleBuiltInSlashCommand(
     case 'tasks':
       void host.tasksBrowserController.show();
       return;
+    case 'queue':
+      host.openMessageQueueManager();
+      return;
     case 'mcp':
       void showMcpServers(host);
       return;
@@ -415,8 +437,29 @@ async function handleBuiltInSlashCommand(
     case 'model':
       await handleModelCommand(host, args);
       return;
+    case 'update-all-session-models':
+      await handleUpdateAllSessionModelsCommand(host, args);
+      return;
     case 'secondary-model':
       await handleSecondaryModelCommand(host, args);
+      return;
+    case 'visual-model':
+      await handleVisualModelCommand(host, args);
+      return;
+    case 'squeeze-model':
+      await handleSqueezeModelCommand(host, args);
+      return;
+    case 'squeeze-model-secondary':
+      await handleSqueezeModelSecondaryCommand(host, args);
+      return;
+    case 'fallback-model':
+      await handleFallbackModelCommand(host, args);
+      return;
+    case 'fallback-model-secondary':
+      await handleFallbackModelSecondaryCommand(host, args);
+      return;
+    case 'substitute-model':
+      await handleSubstituteModelCommand(host, args);
       return;
     case 'effort':
       await handleEffortCommand(host, args);
@@ -424,6 +467,11 @@ async function handleBuiltInSlashCommand(
     case 'provider':
       await handleProviderCommand(host, args);
       return;
+    case 'refresh-catalog': {
+      const providerId = args.trim().length > 0 ? args.trim() : undefined;
+      await handleRefreshCatalogCommand(host, providerId);
+      return;
+    }
     case 'permission':
       showPermissionPicker(host);
       return;
@@ -466,6 +514,15 @@ async function handleBuiltInSlashCommand(
     case 'compact':
       await handleCompactCommand(host, args);
       return;
+    case 'compact-with-handoff':
+      await handleCompactCommand(host, args, { withHandoff: true });
+      return;
+    case 'compact-threshold':
+      await handleCompactThresholdCommand(host, args);
+      return;
+    case 'compact-threshold-k':
+      await handleCompactThresholdKCommand(host, args);
+      return;
     case 'goal':
       await handleGoalCommand(host, args);
       return;
@@ -474,6 +531,9 @@ async function handleBuiltInSlashCommand(
       return;
     case 'fork':
       await handleForkCommand(host, args);
+      return;
+    case 'fork-and-switch':
+      await handleForkAndSwitchCommand(host, args);
       return;
     case 'export-md':
       await handleExportMdCommand(host, args);

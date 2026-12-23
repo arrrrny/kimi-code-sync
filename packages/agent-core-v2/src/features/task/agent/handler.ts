@@ -19,6 +19,7 @@ export type AgentTaskFields = AgentTaskFieldsBase &
         readonly parentToolCallId?: string;
         /** The session closed without stopping the process. */
         readonly leftRunning?: boolean;
+        readonly detachTimeoutMs?: number;
       }
     | {
         readonly kind: 'agent';

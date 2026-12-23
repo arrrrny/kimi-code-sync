@@ -23,6 +23,7 @@ import { CoreLoopEvent } from '#/agent/loop/coreLoopEvent';
 import { IAgentLoopService } from '#/agent/loop/loop';
 import { TurnEnded } from '#/agent/loop/turnOps';
 import type { KimiErrorPayload } from '#/_base/errors/serialize';
+import { IAgentProfileService } from '#/agent/profile/profile';
 import { PromptSubmitted } from '#/agent/prompt/promptEvents';
 import { isUserCancellation, userCancellationReason } from '#/_base/utils/abort';
 import { runWillBeginStepHooks, stubLoopWithHooks, type StubLoop } from '../../agent/loop/stubs';
@@ -143,6 +144,14 @@ function registerTowerToolServices(target: TestInstantiationService): void {
   if (target.get(IAgentToolPolicyService) === undefined) {
     target.set(IAgentToolPolicyService, { isToolActive: () => true } as unknown as IAgentToolPolicyService);
   }
+  target.stub(IAgentProfileService, {
+    data: () => ({ profileName: undefined, modelAlias: undefined, thinkingLevel: undefined }),
+    getSessionModelOverride: () => undefined,
+  } as unknown as IAgentProfileService);
+  target.stub(IConfigService, {
+    get: () => undefined,
+    onDidChangeConfiguration: () => ({ dispose: () => {} }),
+  } as unknown as IConfigService);
 }
 
 function registeredTowerToolNames(target: TestInstantiationService): string[] {
@@ -1352,6 +1361,7 @@ describe('AgentTowerService', () => {
   it('publishes towerMode:false when the flag is disabled through a live config change', async () => {
     let fireConfigChanged: () => void = () => {};
     ix.stub(IConfigService, {
+      get: () => undefined,
       onDidChangeConfiguration: (handler: () => void) => {
         fireConfigChanged = handler;
         return { dispose: () => {} };

@@ -10,6 +10,31 @@ const JITTER_FACTOR = 0.25;
 export interface LlmRetryOptions {
   readonly maxAttemptsPerStep?: number;
   readonly infiniteRetry?: boolean;
+  readonly throttleMultiplier?: number;
+  readonly requestDelayInMs?: number;
+}
+
+export function resolveThrottleMultiplier(options: LlmRetryOptions | undefined): number {
+  const value = options?.throttleMultiplier;
+  return value !== undefined && Number.isFinite(value) && value > 0 ? value : 1;
+}
+
+export function resolveRequestDelayInMs(options: LlmRetryOptions | undefined): number {
+  const value = options?.requestDelayInMs;
+  return value !== undefined && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+}
+
+export function isRateLimitError(error: LlmErrorMessage): boolean {
+  return error.kind === 'rate_limit' || llmStatusErrorMessage(error)?.statusCode === 429;
+}
+
+export function retryWaitMs(
+  error: LlmErrorMessage,
+  attemptIndex: number,
+  options: LlmRetryOptions | undefined,
+): number {
+  const base = readRetryAfterMs(error) ?? retryBackoffDelay(attemptIndex);
+  return isRateLimitError(error) ? Math.round(base * resolveThrottleMultiplier(options)) : base;
 }
 
 export type LlmRetryable = (error: LlmErrorMessage) => boolean;
