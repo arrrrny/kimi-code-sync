@@ -1,4 +1,4 @@
-import { summarizeUnparsedErrorBody } from '#/llm/protocol/errors';
+import { summarizeUnparsedErrorBody } from './errorBody';
 import { headersToRecord, parseRetryAfterMs } from '#/llm/protocol/kit/http';
 import type { LlmRemoteErrorMessage, LlmStatusErrorInfo } from '#/llm/response';
 
