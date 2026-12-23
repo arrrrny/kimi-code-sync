@@ -96,7 +96,6 @@
     "packages/agent-core-v2/test/features/task/rpc-events.test.ts": 3,
     "packages/agent-core-v2/test/features/task/taskManager.test.ts": 4,
     "packages/agent-core-v2/test/features/task/taskService.test.ts": 1,
-    "packages/agent-core-v2/test/features/task/tools/task-tools.test.ts": 3,
     "packages/agent-core-v2/test/features/tower/towerFeature.test.ts": 1,
     "packages/agent-core-v2/test/features/tower/towerService.test.ts": 2,
     "packages/agent-core-v2/test/features/worktree/app/worktreeService.test.ts": 1,

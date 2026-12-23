@@ -63,9 +63,7 @@ import { isDirectoryAsync, resumeElsewhereHint } from '#/utils/session-directory
 import { quoteShellArg } from '#/utils/shell-quote';
 import { restoreTerminalModes } from '#/utils/terminal-restore';
 
-import { BannerProvider } from './banner/banner-provider';
-import { resolveBannerAudienceContext, type BannerAudienceContext } from './banner/audience';
-import { readBannerDisplayState, writeBannerDisplayState } from './banner/state';
+import { ClientBannerLoader } from './banner/client-banner';
 import {
   buildPluginSlashCommands,
   buildSkillSlashCommands,
@@ -974,33 +972,17 @@ export class KimiTUI {
   }
 
   private async loadBanner(): Promise<void> {
-    const provider = new BannerProvider(this.state.appState.version);
-    const displayState = await readBannerDisplayState();
-    const now = new Date();
-    const audience = this.harness.auth.getCachedAccessToken().then(
-      (accessToken) => resolveBannerAudienceContext(accessToken),
-      (): BannerAudienceContext => ({ login: 'unknown' }),
-    );
-    const banner = await provider.load({
-      state: displayState,
-      now,
-      audience,
-    });
-    this.state.appState.banner = banner;
-    if (banner === null) return;
+    const loader = new ClientBannerLoader(this.state.appState.version, this.harness.auth);
+    const item = await loader.load();
+    this.state.appState.banner = item?.content ?? null;
+    if (item === null) return;
 
     this.renderBanner();
     this.state.ui.requestRender();
 
-    if (banner.display === 'always') return;
+    if (item.content.display === 'always') return;
     try {
-      await writeBannerDisplayState({
-        version: 1,
-        shown: {
-          ...displayState.shown,
-          [banner.key]: { lastShownAt: now.toISOString() },
-        },
-      });
+      await loader.markShown(item.id);
     } catch {}
   }
 
@@ -2746,7 +2728,7 @@ export class KimiTUI {
   private canSteerQueueIntoRunningTurn(): boolean {
     const phase = this.state.appState.streamingPhase;
     return (
-      (this.state.appState.towerMode || this.streamingUI.isWaitForRunning()) &&
+      (this.state.appState.towerMode || this.streamingUI.isTaskOutputWaitRunning()) &&
       phase !== 'idle' &&
       phase !== 'shell' &&
       !this.deferUserMessages &&
@@ -3710,7 +3692,6 @@ export class KimiTUI {
       planMode: status.planMode,
       swarmMode: status.swarmMode ?? false,
       towerMode: status.towerMode ?? false,
-      loopLifecycleEvents: status.loopLifecycleEvents === true,
       contextTokens: status.contextTokens,
       maxContextTokens: status.maxContextTokens,
       contextUsage: status.contextUsage,
@@ -3853,6 +3834,7 @@ export class KimiTUI {
         () => this.resolveApprovalEnvironment(),
         this.programStatus,
         this.streamingUI.timeline,
+        (agentId) => this.sessionEventHandler.subAgentEventHandler.descriptionOf(agentId),
       ),
     );
     session.setQuestionHandler(
@@ -4007,6 +3989,7 @@ export class KimiTUI {
     this.surveyController.reset();
     this.streamingUI.discardPending();
     this.streamingUI.resetContinuation();
+    this.state.terminalState.notificationKeys.clear();
     this.resetSteerDeliveries();
     if (options?.keepQueuedMessages !== true) this.clearQueuedMessages();
     this.programStatus.resetSession();

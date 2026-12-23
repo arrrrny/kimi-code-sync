@@ -1,11 +1,12 @@
 import type { LlmErrorMessage, LlmRemoteErrorMessage } from '#/llm/response';
+import { htmlTitle } from './rules/errorBody';
 import { isTransientHttpStatus, toLlmStatusErrorMessage } from './rules/status';
 
+export { isMarkup, summarizeErrorBody, summarizeUnparsedErrorBody } from './rules/errorBody';
+
 export function sanitizeStatusErrorMessage(message: string): string {
-  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(message);
-  const extracted = titleMatch?.[1]?.trim();
-  const normalized = extracted !== undefined && extracted.length > 0 ? extracted : message;
-  return normalized.replaceAll('\r', '');
+  const title = htmlTitle(message);
+  return (title.length > 0 ? title : message).replaceAll('\r', '');
 }
 
 export function errorStatusCode(error: unknown): number | undefined {

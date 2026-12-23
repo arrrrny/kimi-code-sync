@@ -667,7 +667,6 @@ describe('AgentSwarmTool', () => {
     );
 
     const result = await executeTool(tool, context(input));
-    console.log('DBG-SWARM', JSON.stringify(result).slice(0, 500));
 
     expect(swarmMode.enter).not.toHaveBeenCalled();
     expect(host.swarmService.run).toHaveBeenCalledTimes(1);
