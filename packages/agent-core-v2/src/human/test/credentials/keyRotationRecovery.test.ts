@@ -417,3 +417,67 @@ describe('keyRotationRecovery proposal', () => {
     );
   });
 });
+
+describe('acceptance: per-flag matrices, exhaustion bound and report', () => {
+  it('A3 only the new flag rotates a 503 but not a 403 or an exhausted 429', () => {
+    const onlyNew = controller({ rotateKeys: false, rotateKeysOnServerErrors: true });
+    expect(
+      keyRotationRecovery.propose(context({ error: statusError(503), rotation: onlyNew })),
+    ).toBeDefined();
+    expect(
+      keyRotationRecovery.propose(context({ error: statusError(403), rotation: onlyNew })),
+    ).toBeUndefined();
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: rateLimited, attempt: 10, maxAttempts: 10, rotation: onlyNew }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('A4 only rotate_keys rotates 403 and an exhausted 429 but not a 503', () => {
+    const onlyOld = controller({ rotateKeys: true, rotateKeysOnServerErrors: false });
+    expect(
+      keyRotationRecovery.propose(context({ error: statusError(403), rotation: onlyOld })),
+    ).toBeDefined();
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: rateLimited, attempt: 10, maxAttempts: 10, rotation: onlyOld }),
+      ),
+    ).toBeDefined();
+    expect(
+      keyRotationRecovery.propose(context({ error: statusError(503), rotation: onlyOld })),
+    ).toBeUndefined();
+  });
+
+  it('A5 5xx exhaustion stops at the cycle bound and reports all keys tried without looping', () => {
+    const threeKeys = controller({ keyCount: 3, rotateKeys: false, rotateKeysOnServerErrors: true });
+    const applied = rotationRecords(2);
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: statusError(503), rotation: threeKeys, appliedRecoveries: applied }),
+      ),
+    ).toBeUndefined();
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: statusError(503), rotation: threeKeys, appliedRecoveries: applied }),
+      ),
+    ).toBeUndefined();
+    expect(
+      keyRotationRecovery.exhausted?.(
+        context({ error: statusError(503), rotation: threeKeys, appliedRecoveries: applied }),
+      ),
+    ).toMatchObject({ action: 'exhausted', detail: 'kilo: all 3 configured keys were tried' });
+  });
+
+  it('A7 the 5xx rotation report names the provider and key and carries no secret', () => {
+    const proposal = keyRotationRecovery.propose(
+      context({
+        error: statusError(503),
+        rotation: controller({ rotateKeys: false, rotateKeysOnServerErrors: true }),
+      }),
+    );
+    expect(proposal?.detail).toContain('kilo');
+    expect(proposal?.detail).toContain('personal');
+    expect(proposal?.detail).not.toContain('sk-');
+  });
+});
