@@ -6,7 +6,7 @@ import { OAuthUnauthorizedError } from './errors';
 import { parseKimiCodeCustomHeaders } from './identity';
 import { DEFAULT_KIMI_CODE_BASE_URL, kimiCodeBaseUrl } from './managed-usage';
 import { MANAGED_KIMI_MODEL_FIELDS, mergeOpenAiCompatibleModelAlias, mergeRefreshedModelAlias } from './model-alias-merge';
-import { lookupModelsDevModel } from './modelsDevCatalog';
+import { lookupModelsDevModel, lookupModelsDevModelStrict } from './modelsDevCatalog';
 import { OPENAI_COMPATIBLE_DEFAULT_CONTEXT } from './openai-compatible';
 import { isRecord } from './utils';
 
@@ -141,6 +141,7 @@ export interface ManagedKimiModelAliasOverrides {
   reasoningKey?: string | undefined;
   adaptiveThinking?: boolean | undefined;
   supportEfforts?: readonly string[] | undefined;
+  offEffort?: string | undefined;
   defaultEffort?: string | undefined;
   readonly [key: string]: unknown;
 }
@@ -151,6 +152,7 @@ export interface ManagedKimiModelAlias {
   maxContextSize: number;
   capabilities?: string[] | undefined;
   supportEfforts?: readonly string[] | undefined;
+  offEffort?: string | undefined;
   defaultEffort?: string | undefined;
   displayName?: string | undefined;
   protocol?: ManagedKimiCodeProtocol;
@@ -723,6 +725,33 @@ export function applyOpenAiCompatibleCatalog(
     const existingMaxOutputSize =
       typeof existing['maxOutputSize'] === 'number' ? existing['maxOutputSize'] : undefined;
     const maxOutputSize = model.reportedMaxOutputSize ?? existingMaxOutputSize;
+    // Thinking levels come from the STRICT models.dev entry for this exact
+    // provider/model (no cross-provider fallback), so a kilo free model gets
+    // its reasoning_options levels and never another provider's. When the
+    // catalog has no reasoning_options, no level fields are written and the
+    // existing ones are preserved. defaultEffort keeps an existing operator
+    // choice and otherwise falls back to the catalog default (first non-none).
+    const levelsCatalog = lookupModelsDevModelStrict(providerId, model.id);
+    const existingDefaultEffort =
+      typeof existing['defaultEffort'] === 'string' ? existing['defaultEffort'] : undefined;
+    const thinkingFields: Partial<ManagedKimiModelAlias> = {};
+    if (
+      levelsCatalog !== undefined &&
+      (levelsCatalog.supportEfforts !== undefined ||
+        levelsCatalog.offEffort !== undefined ||
+        levelsCatalog.defaultEffort !== undefined)
+    ) {
+      if (levelsCatalog.supportEfforts !== undefined) {
+        thinkingFields.supportEfforts = levelsCatalog.supportEfforts;
+      }
+      if (levelsCatalog.offEffort !== undefined) {
+        thinkingFields.offEffort = levelsCatalog.offEffort;
+      }
+      const resolvedDefaultEffort = existingDefaultEffort ?? levelsCatalog.defaultEffort;
+      if (resolvedDefaultEffort !== undefined) {
+        thinkingFields.defaultEffort = resolvedDefaultEffort;
+      }
+    }
     const remoteAlias: ManagedKimiModelAlias = {
       provider: providerId,
       model: model.id,
@@ -731,6 +760,7 @@ export function applyOpenAiCompatibleCatalog(
       ...(model.displayName !== undefined ? { displayName: model.displayName } : {}),
       ...(catalog?.capabilities !== undefined ? { capabilities: catalog.capabilities } : {}),
       ...(catalog?.reasoningKey !== undefined ? { reasoningKey: catalog.reasoningKey } : {}),
+      ...thinkingFields,
     };
     existingModels[key] = mergeOpenAiCompatibleModelAlias(existing, remoteAlias);
     const displayName = resolveModelsDevDisplayName(providerId, model.id, model.displayName);

@@ -1,11 +1,17 @@
 import { isRecord } from './utils';
 
+interface ModelsDevReasoningOption {
+  readonly type?: string;
+  readonly values?: readonly string[];
+}
+
 interface ModelsDevModelEntry {
   readonly id?: string;
   readonly name?: string;
   readonly limit?: { readonly context?: number; readonly input?: number; readonly output?: number };
   readonly tool_call?: boolean;
   readonly reasoning?: boolean;
+  readonly reasoning_options?: readonly ModelsDevReasoningOption[];
   readonly status?: string;
   readonly interleaved?: boolean | { readonly field?: string };
   readonly modalities?: { readonly input?: readonly string[]; readonly output?: readonly string[] };
@@ -23,6 +29,42 @@ export interface ModelsDevModelInfo {
   readonly capabilities?: string[];
   readonly context?: number;
   readonly reasoningKey?: string;
+  readonly supportEfforts?: readonly string[];
+  readonly offEffort?: string;
+  readonly defaultEffort?: string;
+}
+
+export interface ModelsDevThinkingLevels {
+  readonly supportEfforts?: readonly string[];
+  readonly offEffort?: string;
+  readonly defaultEffort?: string;
+}
+
+/**
+ * Map a models.dev `reasoning_options` entry to the kimi thinking-level fields.
+ * models.dev expresses effort as `{ type: "effort", values: [...] }` where the
+ * values include `"none"` (the off level); the kimi config keeps the non-none
+ * levels in `supportEfforts`, the off level in `offEffort`, and a default in
+ * `defaultEffort`. models.dev gives no explicit default, so the default is the
+ * first non-none value. Returns undefined when there is no effort entry with
+ * values (nothing to enhance).
+ */
+export function thinkingLevelsFromReasoningOptions(
+  reasoningOptions: readonly ModelsDevReasoningOption[] | undefined,
+): ModelsDevThinkingLevels | undefined {
+  if (!Array.isArray(reasoningOptions) || reasoningOptions.length === 0) return undefined;
+  const options: readonly ModelsDevReasoningOption[] = reasoningOptions;
+  const effort = options.find(
+    (o) => o !== null && typeof o === 'object' && o.type === 'effort' && Array.isArray(o.values),
+  );
+  if (effort === undefined) return undefined;
+  const values = (effort.values ?? []).filter((v) => typeof v === 'string' && v.length > 0);
+  if (values.length === 0) return undefined;
+  const levels = values.filter((v) => v !== 'none');
+  return {
+    ...(levels.length > 0 ? { supportEfforts: levels, defaultEffort: levels[0] } : {}),
+    ...(values.includes('none') ? { offEffort: 'none' } : {}),
+  };
 }
 
 const MODELS_DEV_URL = 'https://models.dev/api.json';
@@ -87,11 +129,15 @@ function modelInfoFrom(
   const limit = isRecord(raw['limit']) ? (raw['limit'] as Record<string, unknown>) : undefined;
   const rawContext = limit?.['context'];
   const context = typeof rawContext === 'number' && rawContext > 0 ? rawContext : undefined;
+  const thinking = thinkingLevelsFromReasoningOptions(
+    (raw as ModelsDevModelEntry).reasoning_options,
+  );
   if (
     displayName === undefined &&
     capabilities === undefined &&
     context === undefined &&
-    reasoningKey === undefined
+    reasoningKey === undefined &&
+    thinking === undefined
   ) {
     return undefined;
   }
@@ -100,6 +146,7 @@ function modelInfoFrom(
     ...(capabilities !== undefined ? { capabilities } : {}),
     ...(context !== undefined ? { context } : {}),
     ...(reasoningKey !== undefined ? { reasoningKey } : {}),
+    ...(thinking !== undefined ? thinking : {}),
   };
 }
 
@@ -149,6 +196,20 @@ export function lookupModelsDevModel(
     ...(context !== undefined ? { context } : {}),
     ...(reasoningKey !== undefined ? { reasoningKey } : {}),
   };
+}
+
+/**
+ * Exact-provider lookup with the `:free`/`-free` suffix stripping, but NO
+ * cross-provider fallback — used for thinking levels so a model never inherits
+ * another provider's reasoning options just because ids collide.
+ */
+export function lookupModelsDevModelStrict(
+  providerId: string,
+  modelId: string,
+): ModelsDevModelInfo | undefined {
+  const catalog = builtInCatalog();
+  if (catalog === undefined) return undefined;
+  return lookupInEntry(entryFor(catalog, providerId), modelId);
 }
 
 export async function refreshModelsDevCatalog(
