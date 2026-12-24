@@ -235,12 +235,14 @@ export class SessionSwarmService implements ISessionSwarmService {
     const profile = child.accessor.get(IAgentProfileService);
     const callerProfile = caller.accessor.get(IAgentProfileService);
     inheritFallbackOverrides(profile, callerProfile);
+    const loop = child.accessor.get(IAgentLoopService);
     const rebound = await this.rebindInheritedModel(
       meta,
       caller.accessor.get(IAgentLoopService),
-      child.accessor.get(IAgentLoopService),
+      loop,
     );
-    const profileName = profile.data().profileName ?? RESUMED_PROFILE_FALLBACK;
+    const resumed = loop.data();
+    const profileName = resumed.profileName ?? RESUMED_PROFILE_FALLBACK;
     if (!retryTurn || rebound) {
       emitAgentRunSpawned(caller, agentId, {
         profileName,
@@ -249,7 +251,7 @@ export class SessionSwarmService implements ISessionSwarmService {
         description: options.description,
         swarmIndex: options.swarmIndex,
         runInBackground: options.runInBackground,
-        model: profile.data().modelAlias,
+        model: resumed.modelAlias,
         modelSource: subagentModelSource(meta),
       });
     }
