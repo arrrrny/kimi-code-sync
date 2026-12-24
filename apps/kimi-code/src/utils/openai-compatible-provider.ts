@@ -1,4 +1,5 @@
-import { applyOpenAiCompatibleCatalog, fetchOpenAIProviderModels } from '@moonshot-ai/kimi-code-account';
+import { applyOpenAiCompatibleCatalog } from '@moonshot-ai/agent-core-v2/features/providerCatalog/config/managedModels';
+import { fetchOpenAIProviderModels } from '@moonshot-ai/agent-core-v2/features/providerCatalog/config/openai-compatible';
 import type { KimiConfig, KimiConfigPatch } from '@moonshot-ai/kimi-code-sdk';
 
 export interface OpenAiCompatibleProviderHost {

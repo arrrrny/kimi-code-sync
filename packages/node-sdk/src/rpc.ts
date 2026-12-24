@@ -6,6 +6,7 @@ import type {
   FeedbackSubmitResult,
 } from '@moonshot-ai/agent-core-v2/features/feedback/feedback';
 import type { PromptPredictionCancelReason } from '@moonshot-ai/agent-core-v2/features/promptPrediction/promptPrediction';
+import type { SessionTakeoverMode, SessionTakeoverResult } from '@moonshot-ai/agent-core-v2/app/sessionTakeover/sessionTakeover';
 import type { SwarmModeTrigger } from '@moonshot-ai/agent-core-v2/features/swarm/agent/swarm';
 import type { SessionModelOverrideKind } from '@moonshot-ai/klient/core/facade/agent';
 import type { SessionModelOverrides } from '@moonshot-ai/agent-core-v2/agent/profile/profile';
@@ -542,7 +543,9 @@ abstract setThinking(input: SetSessionThinkingRpcInput): Promise<void>;
 
   abstract undoHistory(input: SessionIdRpcInput & { count: number }): Promise<void>;
 
-  abstract takeOverSessionLock(input: SessionIdRpcInput): Promise<void>;
+  abstract takeOverSessionLock(
+    input: SessionIdRpcInput & { mode?: SessionTakeoverMode },
+  ): Promise<SessionTakeoverResult>;
 
   abstract getContext(input: SessionIdRpcInput): Promise<AgentContextData>;
 

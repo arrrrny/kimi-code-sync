@@ -252,15 +252,17 @@ export async function mirrorAgentRun(
       const termination = classifyRunTermination(outcome.error, options.signal);
       const event = terminalEventFor(run.agentId, outcome.error, options);
       if (event !== undefined) emitTerminal(dispatcher, options, run.agentId, event);
-      emitSubagentFinished(
-        requester,
-        agentLifecycle,
-        run.agentId,
-        options.profileName,
-        termination,
-        durationMs,
-        outcome.error,
-      );
+      try {
+        emitSubagentFinished(
+          requester,
+          agentLifecycle,
+          run.agentId,
+          options.profileName,
+          termination,
+          durationMs,
+          outcome.error,
+        );
+      } catch {}
       throw outcome.error;
     }
     const { result } = outcome;

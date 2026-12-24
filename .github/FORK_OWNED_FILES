@@ -97,7 +97,7 @@ packages/core/test/llm/protocol/x-opencode-session.test.ts            :: x-openc
 packages/agent-core-v2/src/features/providerCatalog/catalog/errors.ts                     :: isTerminalProviderApiError
 
 # --- /refresh-catalog live models.dev enrichment (OpenAI-compatible providers) ---
-packages/account/src/modelsDevCatalog.ts                              :: lookupModelsDevModel
+packages/agent-core-v2/src/features/providerCatalog/config/modelsDevCatalog.ts :: lookupModelsDevModel
 apps/kimi-code/src/tui/utils/refresh-providers.ts                   :: refreshCatalogProviderModels
 
 # --- auto session titles stay opt-in (privacy default, sync 2026-09-14) ---
@@ -137,7 +137,7 @@ packages/agent-core-v2/test/features/providerCatalog/catalog/provider/apiKeyRota
 # file upstream also edits; the auth-rejection predicate and its acceptance tests are the
 # markers a clean merge must not silently drop.
 packages/agent-core-v2/src/human/credentials/keyRotationRecovery.ts    :: isAuthRejection
-packages/agent-core-v2/test/agent/loop/loop.test.ts                    :: rotates to the next key when the provider reports the token is invalid
+packages/agent-core-v2/test/agent/loop/keyRotationLoop.test.ts          :: rotates to the next key when the provider reports the token is invalid
 packages/agent-core-v2/src/human/test/credentials/keyRotationRecovery.test.ts :: keyRotationRecovery
 
 # --- auto-compact handoff document (spec 832) ---

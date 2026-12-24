@@ -3,6 +3,7 @@ import type { Readable, Writable } from 'node:stream';
 import { registerErrorDomain, type ErrorDomain } from '#/_base/errors/codes';
 import { Error2, type Error2Options } from '#/_base/errors/errors';
 import { createDecorator, type ServiceIdentifier } from '#/_base/di/instantiation';
+import type { ProcessTree } from '#/os/interface/processTree';
 
 export interface HostProcessOptions {
   readonly cwd?: string;
@@ -24,6 +25,7 @@ export interface IHostProcess {
   readonly stdout: Readable;
   readonly stderr: Readable;
   readonly outputFile?: string;
+  readonly processTree?: ProcessTree;
   wait(): Promise<number>;
   kill(signal?: NodeJS.Signals): Promise<void>;
   forceKillSync?(): void;

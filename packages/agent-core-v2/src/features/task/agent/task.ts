@@ -10,9 +10,11 @@ export type {
   AgentTaskStatus,
 } from './types';
 
+export const SESSION_CLOSED_REASON = 'Session closed';
+
 export class SessionClosedError extends Error {
   constructor() {
-    super('Session closed');
+    super(SESSION_CLOSED_REASON);
     this.name = 'SessionClosedError';
   }
 }

@@ -202,6 +202,7 @@ import '#/features/providerCatalog/config/compactionModelOverlay';
 export {
   MODEL_CATALOG_SECTION,
   ModelCatalogConfigSchema,
+  refreshesModelCatalogOnStart,
   type ModelCatalogConfig,
 } from '#/features/providerCatalog/config/configSection';
 export type { SecondaryModelConfig, VisualModelConfig, CompactionModelConfig } from '#/features/providerCatalog/config/configSection';
@@ -263,6 +264,11 @@ export { parseAgentFileText } from '#/project/projectAgentProfileLoader/internal
 export { resolveAgentPath } from '#/project/projectAgentProfileLoader/internal/paths';
 export * from '#/project/projectAgentProfileLoader/userAgentProfileLoader';
 export * from '#/project/projectAgentProfileLoader/userAgentProfileLoaderService';
+export * from '#/features/plugin/app/flag';
+import '#/features/plugin/app/flag';
+export * from '#/features/plugin/app/uiContract';
+export * from '#/features/plugin/app/uiGovernance';
+export * from '#/features/plugin/app/runtimeTools';
 export * from '#/features/plugin/app/types';
 export * from '#/features/plugin/app/availability';
 export * from '#/features/plugin/app/commands';
@@ -319,6 +325,8 @@ export * from '#/session/sessionAgentProfileCatalog/sessionAgentProfileCatalog';
 export * from '#/session/sessionAgentProfileCatalog/agentProfileCatalogSeed';
 export * from '#/session/sessionAgentProfileCatalog/sessionAgentProfileCatalogService';
 export * from '#/session/sessionInstructions/instructionsProvider';
+export * from '#/session/additionalDirs/additionalDirs';
+export * from '#/session/additionalDirs/sessionWarnings';
 export * from '#/session/projectInfo/projectInfo';
 export * from '#/session/workdir/workdir';
 export * from '#/project/projectDirs/projectDirs';
@@ -362,10 +370,17 @@ export * from '#/features/plan/planService';
 export * from '#/features/fileHistory/fileHistory';
 export * from '#/features/fileHistory/fileHistoryOps';
 export * from '#/features/fileHistory/fileHistoryService';
+export {
+  HOOK_EVENT_TYPES,
+  type HookEventType,
+  type HookDef,
+  type HookResult as ExternalHookResult,
+} from '#/features/externalHooks/internal/types';
 export * from '#/features/externalHooks/configSection';
 export * from '#/features/externalHooks/hookConfig';
 export * from '#/features/externalHooks/app/externalHooksRunner';
 export * from '#/features/externalHooks/app/externalHooksRunnerService';
+export { isSafeLinearHookMatcher, MAX_HOOK_MATCHER_LENGTH } from '#/features/externalHooks/internal/matchHooks';
 export * from '#/features/externalHooks/session/sessionExternalHooks';
 export * from '#/features/externalHooks/session/sessionExternalHooksService';
 export * from '#/features/externalHooks/agent/agentExternalHooks';
@@ -602,6 +617,8 @@ export {
   type WorktreeOrigin,
 } from '#/features/worktree/app/worktreeTelemetry';
 export * from '#/app/sessionAdmission/sessionAdmission';
+export * from '#/app/sessionTakeover/sessionTakeover';
+export * from '#/app/sessionTakeover/sessionTakeoverService';
 export * from '#/app/sessionPresence/sessionPresence';
 export * from '#/app/bashParser/bashParser';
 export * from '#/project/projectFs/internal/errors';
@@ -609,7 +626,6 @@ export * from '#/project/projectFs/fs';
 export * from '#/project/projectFs/fsService';
 export * from '#/session/agentLifecycle/profile/gitContext';
 export * from '#/project/projectFs/internal/rgLocator';
-export * from '#/project/projectFs/internal/runRg';
 export * from '#/project/projectGit/projectGit';
 export * from '#/project/projectGit/projectGitService';
 export * from '#/session/sessionToolPolicyGate/sessionToolPolicyGate';
@@ -647,8 +663,8 @@ export * from '#/features/auth/authService';
 export * from '#/app/businessSystemPrompt/businessSystemPrompt';
 export * from '#/app/businessSystemPrompt/businessSystemPromptService';
 export * from '#/features/feedback/feedback';
-export * from '#/app/region/region';
-export * from '#/app/region/regionService';
+export * from '#/features/serviceRegion/serviceRegion';
+export * from '#/features/serviceRegion/service';
 export * from '#/features/web/config/configSection';
 export * from '#/features/web/app/webSearch/webSearch';
 export * from '#/features/web/app/webSearch/webSearchService';
@@ -702,6 +718,7 @@ export * from '#/agent/contextMemory/loopEventFold';
 export * from '#/agent/contextMemory/messageId';
 export * from '#/agent/contextMemory/types';
 export * from '#/features/reminder/reminderService';
+export * from '#/features/reminder/hashStateFold';
 export * from '#/features/reminder/systemReminder';
 export * from '#/features/reminder/types';
 export * from '#/features/dateChange/dateChange';
@@ -713,6 +730,8 @@ export * from '#/features/tokenCounting/flag';
 export * from '#/features/plugin/agent/agentPlugin';
 export * from '#/features/plugin/agent/agentPluginOps';
 export * from '#/features/plugin/agent/agentPluginService';
+export * from '#/features/plugin/agent/pluginInstructionsReminder';
+export * from '#/features/skill/skillsCatalogReminder';
 export * from '#/agent/changeNotifier/changeNotifier';
 export * from '#/agent/changeNotifier/changeNotifierOps';
 export * from '#/agent/changeNotifier/changeNotifierService';
@@ -779,11 +798,15 @@ export * from '#/agent/permissionRules/projectPermissionRules';
 export * from '#/agent/permissionRules/projectPermissionRulesService';
 export * from '#/features/plugin/agent/pluginCommand/pluginCommand';
 export * from '#/features/plugin/agent/pluginCommand/pluginCommandService';
+export * from '#/features/plugin/agent/pluginDevMode';
 export * from '#/agent/profile/errors';
 export * from '#/agent/profile/missingModel';
 export * from '#/agent/profile/profile';
 export * from '#/agent/profile/profileService';
 export * from '#/agent/profile/context';
+export * from '#/agent/environmentBinding/environmentSnapshotReminder';
+export * from '#/agent/environmentBinding/workspaceDirsReminder';
+export * from '#/agent/agentsMdReminder/agentsMdContextReminder';
 export * from '#/agent/prompt/messageContent';
 export * from '#/agent/prompt/promptEvents';
 export * from '#/agent/prompt/promptMetadataText';
@@ -817,7 +840,6 @@ export * from '#/agent/toolExecutor/toolExecutor';
 export * from '#/agent/toolExecutor/toolExecutorService';
 export * from '#/agent/toolExecutor/toolResultPipeline';
 export * from '#/agent/toolExecutor/toolResultPipelineService';
-export * from '#/agent/toolResultTruncation/toolResultTruncation';
 export { IAgentToolActivationService } from '#/agent/toolActivation/toolActivation';
 export { IAgentToolRegistryService } from '#/agent/toolRegistry/toolRegistry';
 export { AgentToolContribution } from '#/agent/toolRegistry/toolContribution';

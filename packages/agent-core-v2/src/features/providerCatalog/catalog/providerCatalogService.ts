@@ -6,7 +6,7 @@ import {
   apiKeyEnvMissingMessage,
   declaredProviderCredential,
   type DeclaredProviderCredential,
-} from '@moonshot-ai/kimi-code-account/provider-credential';
+} from '#/features/providerCatalog/config/provider-credential';
 
 import { Disposable, type IDisposable } from '#/_base/di/lifecycle';
 import {
@@ -884,6 +884,7 @@ export class ProviderCatalogService extends Disposable implements IProviderCatal
       attributes: {
         modelAlias: model.id,
         providerType: model.providerType,
+        providerName: model.providerName,
       },
       policy: {
         retry: {

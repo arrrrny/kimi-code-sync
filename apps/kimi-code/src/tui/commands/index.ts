@@ -39,7 +39,6 @@ export {
   promptCatalogProviderSelection,
   promptFeedbackInput,
   promptLogoutProviderSelection,
-  promptModelSelectionForCatalog,
   promptModelSelectionForOpenPlatform,
   promptPlatformSelection,
   runModelSelector,
