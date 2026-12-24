@@ -315,3 +315,70 @@ describe('mid-turn /rotate honours the new key on the next attempt', () => {
     expect(providers.getProviderConfig('kilo')?.activeApiKeyId).toBe('key2');
   });
 });
+
+describe('mid-turn 5xx rotation under rotate_keys_on_server_errors', () => {
+  it('retries a 503 with the next key in the same turn when the flag is on', async () => {
+    const providers = service({
+      kilo: {
+        type: 'openai',
+        apiKeys: {
+          key1: { key: 'sk-alpha', name: 'work' },
+          key2: { key: 'sk-beta', name: 'personal' },
+        },
+        activeApiKeyId: 'key1',
+        rotateKeys: false,
+        rotateKeysOnServerErrors: true,
+      },
+    });
+    const keyed = createKeyedCredentialProvider({ providers, providerName: 'kilo' });
+    expect(keyed.rotation?.()).toBeDefined();
+
+    const resolvedKeys: string[] = [];
+    const credentials: LlmCredentialProvider = {
+      resolve: async () => {
+        const credential = await keyed.resolve();
+        resolvedKeys.push(credential?.apiKey ?? '');
+        return credential;
+      },
+      rotation: () => keyed.rotation?.(),
+    };
+
+    let attempts = 0;
+    const protocol = scriptedProtocol({
+      sendStream: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error('server error');
+        return { body: asyncChunks([{ text: 'ok', finish: { finishReason: 'completed', rawFinishReason: 'stop' } }]) };
+      },
+      decodeError: (): LlmRemoteErrorMessage => ({
+        kind: 'status',
+        message: 'server error',
+        statusCode: 503,
+        requestId: null,
+        retryAfterMs: null,
+        headers: null,
+        retryable: true,
+      }),
+    });
+
+    const requester = createRequester().with({
+      protocol: { base: protocol, stream: true },
+      endpoint: { clientFactory: () => null, credentials },
+    });
+
+    const outcome = await requester.generate(
+      {
+        model: MID_TURN_MODEL,
+        profile: {},
+        content: { messages: [createUserMessage('hi')] },
+        policy: { retry: { maxAttemptsPerStep: 10 }, recoveries: () => [keyRotationRecovery] },
+      },
+      { signal: new AbortController().signal },
+    );
+
+    expect(outcome.type).toBe('done');
+    expect(attempts).toBe(2);
+    expect(resolvedKeys).toEqual(['sk-alpha', 'sk-beta']);
+    expect(providers.getProviderConfig('kilo')?.activeApiKeyId).toBe('key2');
+  });
+});

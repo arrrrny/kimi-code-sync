@@ -82,6 +82,103 @@ describe('keyRotationRecovery qualification', () => {
     ).toMatchObject({ strategy: 'api_key_rotation' });
   });
 
+  it.each([500, 502, 503, 504, 529])(
+    'proposes on a transient %i when server-error rotation is on',
+    (code) => {
+      expect(
+        keyRotationRecovery.propose(
+          context({
+            error: statusError(code),
+            rotation: controller({ rotateKeys: false, rotateKeysOnServerErrors: true }),
+          }),
+        ),
+      ).toMatchObject({ strategy: 'api_key_rotation', action: NEXT_KEY.keyId });
+    },
+  );
+
+  it('declines a transient 5xx when server-error rotation is off', () => {
+    expect(
+      keyRotationRecovery.propose(
+        context({
+          error: statusError(503),
+          rotation: controller({ rotateKeys: true, rotateKeysOnServerErrors: false }),
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('declines a 403 when rotateKeys is off but server-error rotation is on', () => {
+    expect(
+      keyRotationRecovery.propose(
+        context({
+          error: statusError(403),
+          rotation: controller({ rotateKeys: false, rotateKeysOnServerErrors: true }),
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('declines an exhausted 429 when rotateKeys is off even with server-error rotation on', () => {
+    expect(
+      keyRotationRecovery.propose(
+        context({
+          error: rateLimited,
+          attempt: 10,
+          maxAttempts: 10,
+          rotation: controller({ rotateKeys: false, rotateKeysOnServerErrors: true }),
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it.each([501, 505])('declines a non-transient %i under any flag combination', (code) => {
+    expect(
+      keyRotationRecovery.propose(
+        context({
+          error: statusError(code),
+          rotation: controller({ rotateKeys: true, rotateKeysOnServerErrors: true }),
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('exhausts on transient 5xx like on 403', () => {
+    const threeKeys = controller({ keyCount: 3, rotateKeys: false, rotateKeysOnServerErrors: true });
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: statusError(503), rotation: threeKeys, appliedRecoveries: rotationRecords(2) }),
+      ),
+    ).toBeUndefined();
+    expect(
+      keyRotationRecovery.exhausted?.(
+        context({ error: statusError(503), rotation: threeKeys, appliedRecoveries: rotationRecords(2) }),
+      ),
+    ).toEqual({
+      strategy: 'api_key_rotation',
+      action: 'exhausted',
+      detail: 'kilo: all 3 configured keys were tried',
+    });
+  });
+
+  it('never rotates on 5xx with a legacy controller that reports no flags', () => {
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: statusError(503), rotation: controller() }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('names the provider and target key without the secret for a 5xx', () => {
+    const proposal = keyRotationRecovery.propose(
+      context({
+        error: statusError(503),
+        rotation: controller({ rotateKeys: false, rotateKeysOnServerErrors: true }),
+      }),
+    );
+    expect(proposal?.detail).toBe('kilo → personal (key2)');
+    expect(proposal?.detail).not.toContain('sk-');
+  });
+
   it('proposes on a 401 at the last allowed attempt', () => {
     expect(
       keyRotationRecovery.propose(
@@ -318,5 +415,69 @@ describe('keyRotationRecovery proposal', () => {
     await expect(proposal?.beforeNextAttempt?.()).rejects.toThrow(
       'key rotation for kilo is no longer available',
     );
+  });
+});
+
+describe('acceptance: per-flag matrices, exhaustion bound and report', () => {
+  it('A3 only the new flag rotates a 503 but not a 403 or an exhausted 429', () => {
+    const onlyNew = controller({ rotateKeys: false, rotateKeysOnServerErrors: true });
+    expect(
+      keyRotationRecovery.propose(context({ error: statusError(503), rotation: onlyNew })),
+    ).toBeDefined();
+    expect(
+      keyRotationRecovery.propose(context({ error: statusError(403), rotation: onlyNew })),
+    ).toBeUndefined();
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: rateLimited, attempt: 10, maxAttempts: 10, rotation: onlyNew }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('A4 only rotate_keys rotates 403 and an exhausted 429 but not a 503', () => {
+    const onlyOld = controller({ rotateKeys: true, rotateKeysOnServerErrors: false });
+    expect(
+      keyRotationRecovery.propose(context({ error: statusError(403), rotation: onlyOld })),
+    ).toBeDefined();
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: rateLimited, attempt: 10, maxAttempts: 10, rotation: onlyOld }),
+      ),
+    ).toBeDefined();
+    expect(
+      keyRotationRecovery.propose(context({ error: statusError(503), rotation: onlyOld })),
+    ).toBeUndefined();
+  });
+
+  it('A5 5xx exhaustion stops at the cycle bound and reports all keys tried without looping', () => {
+    const threeKeys = controller({ keyCount: 3, rotateKeys: false, rotateKeysOnServerErrors: true });
+    const applied = rotationRecords(2);
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: statusError(503), rotation: threeKeys, appliedRecoveries: applied }),
+      ),
+    ).toBeUndefined();
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: statusError(503), rotation: threeKeys, appliedRecoveries: applied }),
+      ),
+    ).toBeUndefined();
+    expect(
+      keyRotationRecovery.exhausted?.(
+        context({ error: statusError(503), rotation: threeKeys, appliedRecoveries: applied }),
+      ),
+    ).toMatchObject({ action: 'exhausted', detail: 'kilo: all 3 configured keys were tried' });
+  });
+
+  it('A7 the 5xx rotation report names the provider and key and carries no secret', () => {
+    const proposal = keyRotationRecovery.propose(
+      context({
+        error: statusError(503),
+        rotation: controller({ rotateKeys: false, rotateKeysOnServerErrors: true }),
+      }),
+    );
+    expect(proposal?.detail).toContain('kilo');
+    expect(proposal?.detail).toContain('personal');
+    expect(proposal?.detail).not.toContain('sk-');
   });
 });

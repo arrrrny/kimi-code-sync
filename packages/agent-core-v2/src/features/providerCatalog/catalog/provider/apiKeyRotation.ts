@@ -22,6 +22,7 @@ declare module './provider' {
     apiKeys?: Record<string, ProviderApiKey>;
     activeApiKeyId?: string;
     rotateKeys?: boolean;
+    rotateKeysOnServerErrors?: boolean;
     freeModelsOnly?: boolean;
   }
 }
@@ -79,6 +80,14 @@ class ApiKeyRotationController implements LlmKeyRotationController {
 
   get keyCount(): number {
     return keyEntries(this.providers.getProviderConfig(this.providerName)).length;
+  }
+
+  get rotateKeys(): boolean {
+    return this.providers.getProviderConfig(this.providerName)?.rotateKeys === true;
+  }
+
+  get rotateKeysOnServerErrors(): boolean {
+    return this.providers.getProviderConfig(this.providerName)?.rotateKeysOnServerErrors === true;
   }
 
   plan(): { readonly keyId: string; readonly name: string } | undefined {
@@ -151,7 +160,9 @@ export function rotationEligibility(
   const config = providers.getProviderConfig(providerName);
   if (config === undefined) return { eligible: false, reason: 'unknown-provider' };
   if (config.oauth !== undefined) return { eligible: false, reason: 'oauth-provider' };
-  if (config.rotateKeys !== true) return { eligible: false, reason: 'rotate-keys-off' };
+  if (config.rotateKeys !== true && config.rotateKeysOnServerErrors !== true) {
+    return { eligible: false, reason: 'rotate-keys-off' };
+  }
   if (keyEntries(config).length < 2) return { eligible: false, reason: 'single-key' };
   return { eligible: true, controller: new ApiKeyRotationController(providers, providerName) };
 }

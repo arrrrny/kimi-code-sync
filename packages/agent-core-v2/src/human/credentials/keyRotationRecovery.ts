@@ -11,15 +11,33 @@ import type { LlmErrorMessage } from '@moonshot-ai/core/llm/response';
 
 export { API_KEY_ROTATION_STRATEGY };
 
-function qualifies(error: LlmErrorMessage, attempt: number, maxAttempts: number): boolean {
-  if (isAuthRejection(error)) return true;
-  return error.kind === 'rate_limit' && attempt >= maxAttempts;
+const SERVER_ERROR_STATUSES = new Set([500, 502, 503, 504, 529]);
+
+function isTransientServerError(error: LlmErrorMessage): boolean {
+  if (error.kind === 'overloaded') return true;
+  return error.kind === 'status'
+    && error.statusCode !== undefined
+    && SERVER_ERROR_STATUSES.has(error.statusCode);
+}
+
+function qualifies(
+  error: LlmErrorMessage,
+  attempt: number,
+  maxAttempts: number,
+  controller: LlmKeyRotationController,
+): boolean {
+  if (isAuthRejection(error)) return controller.rotateKeys !== false;
+  if (error.kind === 'rate_limit') {
+    return attempt >= maxAttempts && controller.rotateKeys !== false;
+  }
+  if (isTransientServerError(error)) return controller.rotateKeysOnServerErrors === true;
+  return false;
 }
 
 function eligible(ctx: LlmRecoveryContext): LlmKeyRotationController | undefined {
   const controller = ctx.endpoint?.credentials?.rotation?.();
   if (controller === undefined) return undefined;
-  return qualifies(ctx.error, ctx.attempt, ctx.maxAttempts) ? controller : undefined;
+  return qualifies(ctx.error, ctx.attempt, ctx.maxAttempts, controller) ? controller : undefined;
 }
 
 function spent(ctx: LlmRecoveryContext, controller: LlmKeyRotationController): boolean {

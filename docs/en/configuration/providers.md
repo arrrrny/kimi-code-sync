@@ -98,8 +98,9 @@ proxy_url = "http://127.0.0.1:1080"
 | `api_keys` | `table<string, table>` | — | Named key table; each entry has `key`, `name`, and an optional `proxy_url` |
 | `active_api_key_id` | `string` | — | ID of the key in use; when unset the provider falls back to the single `api_key` field |
 | `rotate_keys` | `boolean` | `false` | Advance to the next key when the active one is rejected |
+| `rotate_keys_on_server_errors` | `boolean` | `false` | Advance to the next key when the provider returns a transient 5xx server error (500, 502, 503, 504, 529), independently of `rotate_keys` |
 
-Rotation is opt-in per provider and needs at least two keys; a provider with a single key behaves exactly as before. Once it is on, the CLI advances to the next key in config-file order and wraps around at the end, and surfaces the switch (provider and key name) as a warning in the session. The trigger is narrow: an HTTP `403` Forbidden, or a rate-limit error that survives the retry budget of the current step. Other failures — `401`, network errors, `5xx` — keep their normal handling. Providers using an `oauth` credential (the `/login` managed account) never rotate.
+Rotation is opt-in per provider and needs at least two keys; a provider with a single key behaves exactly as before. Once it is on, the CLI advances to the next key in config-file order and wraps around at the end, and surfaces the switch (provider and key name) as a warning in the session. The trigger is: an HTTP `403` Forbidden, a rate-limit error that survives the retry budget of the current step, and — when `rotate_keys_on_server_errors` is enabled — a transient `5xx` server error (`500`, `502`, `503`, `504`, or `529`), which rotates independently of `rotate_keys`. Other failures — `401`, network errors, non-transient `5xx` such as `501` — keep their normal handling. Providers using an `oauth` credential (the `/login` managed account) never rotate.
 
 The switch outlives the session: a rotation writes the new `active_api_key_id` back to `config.toml`, so the next startup keeps using the key the CLI settled on.
 
