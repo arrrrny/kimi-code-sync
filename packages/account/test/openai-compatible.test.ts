@@ -1341,4 +1341,109 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
     expect(mini?.['supportEfforts']).toEqual(['low', 'high', 'max']); // preserved
     expect(mini?.['defaultEffort']).toBeUndefined();
   });
+
+  it('wiring: a no-"none" catalog entry does not persist a partial thinking set (core invariant holds)', async () => {
+    const host = kiloHost({
+      'kilo/upstage/solar-mini-4-5-free': {
+        provider: 'kilo',
+        model: 'upstage/solar-mini-4-5-free',
+        maxContextSize: 1000000,
+        capabilities: ['thinking', 'tool_use'],
+      },
+    });
+    // catalog has effort levels but NO "none" off level
+    await serveModelsDevCatalog({
+      kilo: {
+        models: {
+          'upstage/solar-mini-4-5-free': {
+            name: 'Solar Mini',
+            reasoning: true,
+            reasoning_options: [{ type: 'effort', values: ['low', 'high'] }],
+          },
+        },
+      },
+    });
+    stubEndpoint(['upstage/solar-mini-4-5-free']);
+    const result = await refreshProviderCatalog(host, {});
+    expect(result.failed).toEqual([]);
+    const mini = (await host.getConfig()).models?.['kilo/upstage/solar-mini-4-5-free'];
+    // The core rejects a config with supportEfforts and no offEffort once
+    // thinking is disabled (off-needs-offeffort); the partial set must not
+    // be persisted onto the alias.
+    expect(mini?.['supportEfforts'] === undefined || mini?.['offEffort'] !== undefined).toBe(true);
+    expect(mini?.['supportEfforts']).toBeUndefined();
+    expect(mini?.['offEffort']).toBeUndefined();
+    expect(mini?.['defaultEffort']).toBeUndefined();
+  });
+
+  it('wiring: preserves an existing offEffort and defaultEffort while adopting levels from models.dev', async () => {
+    const host = kiloHost({
+      'kilo/upstage/solar-mini-4-5-free': {
+        provider: 'kilo',
+        model: 'upstage/solar-mini-4-5-free',
+        maxContextSize: 1000000,
+        capabilities: ['thinking', 'tool_use'],
+        offEffort: 'max',
+        defaultEffort: 'max',
+      },
+    });
+    await serveModelsDevCatalog({
+      kilo: {
+        models: {
+          'upstage/solar-mini-4-5-free': {
+            name: 'Solar Mini',
+            reasoning: true,
+            reasoning_options: [{ type: 'effort', values: ['none', 'low', 'medium', 'high'] }],
+          },
+        },
+      },
+    });
+    stubEndpoint(['upstage/solar-mini-4-5-free']);
+    const result = await refreshProviderCatalog(host, {});
+    expect(result.failed).toEqual([]);
+    const mini = (await host.getConfig()).models?.['kilo/upstage/solar-mini-4-5-free'];
+    expect(mini?.['supportEfforts']).toEqual(['low', 'medium', 'high']); // from catalog
+    expect(mini?.['offEffort']).toBe('max'); // preserved, not overwritten by catalog 'none'
+    expect(mini?.['defaultEffort']).toBe('max'); // preserved
+  });
+});
+
+describe('lookupModelsDevModelStrict — no cross-provider fallback', () => {
+  it('returns the exact provider levels and never falls back to another provider', async () => {
+    // Same model id under two providers with DIFFERENT reasoning_options.
+    await serveModelsDevCatalog({
+      alpha: {
+        models: {
+          'shared-model': {
+            name: 'Alpha Shared',
+            reasoning: true,
+            reasoning_options: [{ type: 'effort', values: ['none', 'low', 'high'] }],
+          },
+        },
+      },
+      beta: {
+        models: {
+          'shared-model': {
+            name: 'Beta Shared',
+            reasoning: true,
+            reasoning_options: [{ type: 'effort', values: ['none', 'high'] }],
+          },
+        },
+      },
+      gamma: { models: { 'unrelated-model': { name: 'Gamma Other' } } },
+    });
+    const { lookupModelsDevModelStrict } = await import('../src/modelsDevCatalog');
+
+    const alpha = lookupModelsDevModelStrict('alpha', 'shared-model');
+    expect(alpha?.supportEfforts).toEqual(['low', 'high']); // alpha's own, not beta's ['high']
+    expect(alpha?.offEffort).toBe('none');
+    expect(alpha?.defaultEffort).toBe('low');
+
+    const beta = lookupModelsDevModelStrict('beta', 'shared-model');
+    expect(beta?.supportEfforts).toEqual(['high']); // beta's own
+
+    // A provider that does not carry the model gets nothing — no cross-provider
+    // fallback (the non-strict lookup would fall back; the strict one must not).
+    expect(lookupModelsDevModelStrict('gamma', 'shared-model')).toBeUndefined();
+  });
 });

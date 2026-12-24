@@ -729,27 +729,39 @@ export function applyOpenAiCompatibleCatalog(
     // provider/model (no cross-provider fallback), so a kilo free model gets
     // its reasoning_options levels and never another provider's. When the
     // catalog has no reasoning_options, no level fields are written and the
-    // existing ones are preserved. defaultEffort keeps an existing operator
-    // choice and otherwise falls back to the catalog default (first non-none).
+    // existing ones are preserved.
+    //
+    // Preservation policy (aligned): an operator's existing defaultEffort AND
+    // offEffort both win over the catalog; the catalog supplies the level
+    // lists and fills either field the operator has not set. A catalog entry
+    // that defines levels but no off level is never persisted on its own —
+    // the core rejects a config with supportEfforts and no offEffort once
+    // thinking is disabled (off-needs-offeffort), so the partial set is
+    // skipped and whatever was already there is kept.
     const levelsCatalog = lookupModelsDevModelStrict(providerId, model.id);
     const existingDefaultEffort =
       typeof existing['defaultEffort'] === 'string' ? existing['defaultEffort'] : undefined;
+    const existingOffEffort =
+      typeof existing['offEffort'] === 'string' ? existing['offEffort'] : undefined;
     const thinkingFields: Partial<ManagedKimiModelAlias> = {};
-    if (
-      levelsCatalog !== undefined &&
-      (levelsCatalog.supportEfforts !== undefined ||
+    if (levelsCatalog !== undefined) {
+      const catalogHasLevels =
+        levelsCatalog.supportEfforts !== undefined ||
         levelsCatalog.offEffort !== undefined ||
-        levelsCatalog.defaultEffort !== undefined)
-    ) {
-      if (levelsCatalog.supportEfforts !== undefined) {
-        thinkingFields.supportEfforts = levelsCatalog.supportEfforts;
-      }
-      if (levelsCatalog.offEffort !== undefined) {
-        thinkingFields.offEffort = levelsCatalog.offEffort;
-      }
+        levelsCatalog.defaultEffort !== undefined;
+      const resolvedOffEffort = existingOffEffort ?? levelsCatalog.offEffort;
       const resolvedDefaultEffort = existingDefaultEffort ?? levelsCatalog.defaultEffort;
-      if (resolvedDefaultEffort !== undefined) {
-        thinkingFields.defaultEffort = resolvedDefaultEffort;
+      // Persist only when the result carries an off level (or the operator set
+      // one): a levels-but-no-off set would be rejected by the core once
+      // thinking is disabled (off-needs-offeffort), so skip it and preserve.
+      if (catalogHasLevels && resolvedOffEffort !== undefined) {
+        if (levelsCatalog.supportEfforts !== undefined) {
+          thinkingFields.supportEfforts = levelsCatalog.supportEfforts;
+        }
+        thinkingFields.offEffort = resolvedOffEffort;
+        if (resolvedDefaultEffort !== undefined) {
+          thinkingFields.defaultEffort = resolvedDefaultEffort;
+        }
       }
     }
     const remoteAlias: ManagedKimiModelAlias = {
