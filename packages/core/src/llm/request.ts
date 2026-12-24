@@ -97,6 +97,8 @@ export type LlmKeyRotationOutcome =
 export interface LlmKeyRotationController {
   readonly providerName: string;
   readonly keyCount: number;
+  readonly rotateKeys?: boolean;
+  readonly rotateKeysOnServerErrors?: boolean;
   plan(): { readonly keyId: string; readonly name: string } | undefined;
   rotate(expectedKeyId: string | undefined): Promise<LlmKeyRotationOutcome>;
 }

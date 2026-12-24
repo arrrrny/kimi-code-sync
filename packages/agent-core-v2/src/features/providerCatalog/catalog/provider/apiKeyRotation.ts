@@ -22,6 +22,7 @@ declare module './provider' {
     apiKeys?: Record<string, ProviderApiKey>;
     activeApiKeyId?: string;
     rotateKeys?: boolean;
+    rotateKeysOnServerErrors?: boolean;
     freeModelsOnly?: boolean;
   }
 }

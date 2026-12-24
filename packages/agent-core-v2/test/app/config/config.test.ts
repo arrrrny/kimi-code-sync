@@ -4055,6 +4055,34 @@ describe('ConfigService persistence guards', () => {
     disposables.dispose();
   });
 
+  it('parses and round-trips rotate_keys_on_server_errors on a provider', async () => {
+    const { config, disposables, storage } = await createGuardedConfig(
+      '[providers.acme]\ntype = "openai"\napi_key = "sk-acme"\nrotate_keys_on_server_errors = true\n',
+    );
+    expect(config.get<Record<string, unknown>>(PROVIDERS_SECTION)).toEqual({
+      acme: { type: 'openai', apiKey: 'sk-acme', rotateKeysOnServerErrors: true },
+    });
+
+    await config.set(PROVIDERS_SECTION, {
+      acme: { type: 'openai', apiKey: 'sk-acme', rotateKeysOnServerErrors: false },
+    });
+    expect(config.get<Record<string, unknown>>(PROVIDERS_SECTION)).toEqual({
+      acme: { type: 'openai', apiKey: 'sk-acme', rotateKeysOnServerErrors: false },
+    });
+    expect(await stored(storage)).toContain('rotate_keys_on_server_errors');
+    disposables.dispose();
+  });
+
+  it('leaves rotate_keys_on_server_errors absent when omitted', async () => {
+    const { config, disposables } = await createGuardedConfig(
+      '[providers.acme]\ntype = "openai"\napi_key = "sk-acme"\n',
+    );
+    expect(config.get<Record<string, unknown>>(PROVIDERS_SECTION)).toEqual({
+      acme: { type: 'openai', apiKey: 'sk-acme' },
+    });
+    disposables.dispose();
+  });
+
   it('merges external edits observed at persist time instead of clobbering them', async () => {
     const { config, disposables, storage } = await createGuardedConfig(
       'default_model = "acme/m1"\n\n[providers.acme]\ntype = "openai"\napi_key = "sk-acme"\n',
