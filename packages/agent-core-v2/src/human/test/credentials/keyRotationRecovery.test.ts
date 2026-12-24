@@ -96,6 +96,89 @@ describe('keyRotationRecovery qualification', () => {
     },
   );
 
+  it('declines a transient 5xx when server-error rotation is off', () => {
+    expect(
+      keyRotationRecovery.propose(
+        context({
+          error: statusError(503),
+          rotation: controller({ rotateKeys: true, rotateKeysOnServerErrors: false }),
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('declines a 403 when rotateKeys is off but server-error rotation is on', () => {
+    expect(
+      keyRotationRecovery.propose(
+        context({
+          error: statusError(403),
+          rotation: controller({ rotateKeys: false, rotateKeysOnServerErrors: true }),
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('declines an exhausted 429 when rotateKeys is off even with server-error rotation on', () => {
+    expect(
+      keyRotationRecovery.propose(
+        context({
+          error: rateLimited,
+          attempt: 10,
+          maxAttempts: 10,
+          rotation: controller({ rotateKeys: false, rotateKeysOnServerErrors: true }),
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it.each([501, 505])('declines a non-transient %i under any flag combination', (code) => {
+    expect(
+      keyRotationRecovery.propose(
+        context({
+          error: statusError(code),
+          rotation: controller({ rotateKeys: true, rotateKeysOnServerErrors: true }),
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('exhausts on transient 5xx like on 403', () => {
+    const threeKeys = controller({ keyCount: 3, rotateKeys: false, rotateKeysOnServerErrors: true });
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: statusError(503), rotation: threeKeys, appliedRecoveries: rotationRecords(2) }),
+      ),
+    ).toBeUndefined();
+    expect(
+      keyRotationRecovery.exhausted?.(
+        context({ error: statusError(503), rotation: threeKeys, appliedRecoveries: rotationRecords(2) }),
+      ),
+    ).toEqual({
+      strategy: 'api_key_rotation',
+      action: 'exhausted',
+      detail: 'kilo: all 3 configured keys were tried',
+    });
+  });
+
+  it('never rotates on 5xx with a legacy controller that reports no flags', () => {
+    expect(
+      keyRotationRecovery.propose(
+        context({ error: statusError(503), rotation: controller() }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('names the provider and target key without the secret for a 5xx', () => {
+    const proposal = keyRotationRecovery.propose(
+      context({
+        error: statusError(503),
+        rotation: controller({ rotateKeys: false, rotateKeysOnServerErrors: true }),
+      }),
+    );
+    expect(proposal?.detail).toBe('kilo → personal (key2)');
+    expect(proposal?.detail).not.toContain('sk-');
+  });
+
   it('proposes on a 401 at the last allowed attempt', () => {
     expect(
       keyRotationRecovery.propose(
