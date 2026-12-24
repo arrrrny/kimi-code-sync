@@ -248,20 +248,18 @@ describe('rotation eligibility reasons', () => {
     const providers = service({ kilo: { ...THREE_KEYS, rotateKeys: false, rotateKeysOnServerErrors: true } });
     const eligibility = rotationEligibility(providers, 'kilo');
     expect(eligibility.eligible).toBe(true);
-    if (eligibility.eligible) {
-      expect(eligibility.controller.rotateKeys).toBe(false);
-      expect(eligibility.controller.rotateKeysOnServerErrors).toBe(true);
-    }
+    if (!eligibility.eligible) throw new Error('expected an eligible provider');
+    expect(eligibility.controller.rotateKeys).toBe(false);
+    expect(eligibility.controller.rotateKeysOnServerErrors).toBe(true);
   });
 
   it('exposes a controller for a provider with only rotateKeys and reports rotateKeys true', () => {
     const providers = service({ kilo: { ...THREE_KEYS, rotateKeys: true, rotateKeysOnServerErrors: false } });
     const eligibility = rotationEligibility(providers, 'kilo');
     expect(eligibility.eligible).toBe(true);
-    if (eligibility.eligible) {
-      expect(eligibility.controller.rotateKeys).toBe(true);
-      expect(eligibility.controller.rotateKeysOnServerErrors).toBe(false);
-    }
+    if (!eligibility.eligible) throw new Error('expected an eligible provider');
+    expect(eligibility.controller.rotateKeys).toBe(true);
+    expect(eligibility.controller.rotateKeysOnServerErrors).toBe(false);
   });
 
   it('reports single-key when the new flag is set but only one key is configured', () => {
