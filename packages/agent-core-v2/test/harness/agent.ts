@@ -2558,7 +2558,6 @@ export class AgentTestContext {
     onAppend: (event: WireRecord) => void = () => { },
     forkRecords?: (records: readonly WireRecord[]) => readonly WireRecord[],
   ): TestAgentServiceOverride {
-    // A fork may stop at an earlier turn. Never graft the live children's later turns onto it.
     const main = forkRecords === undefined ? records : forkRecords(records);
     return appService(IAppendLogStore, new PersistenceAppendLogStore(
       new InMemoryWireRecordPersistence(withMetadata(main)),

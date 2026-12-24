@@ -630,7 +630,6 @@ export class SessionLifecycleService extends Disposable implements ISessionLifec
     } else {
       void disposePromise;
     }
-    // The user still has a reclaimed session, so what its commands left running stays.
     await this.environments.drainSession(sessionId, { keepLeftovers: reason === 'reclaim' });
     await drainLogCloses();
     this._onDidCloseSession.fire({ sessionId });

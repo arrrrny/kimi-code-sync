@@ -677,7 +677,6 @@ describe.runIf(process.platform === 'win32')('HostProcessService stopping a Git 
   }, 60_000);
 
   it('never starts the next part of the command', async () => {
-    // `taskkill /T` ends node first and the shell last, so many other children give the shell time to go on.
     const command = [
       `node -e "setInterval(() => {}, 1000)" & first=$!`,
       'for i in $(seq 150); do ping -n 1000 127.0.0.1 > /dev/null & done',
