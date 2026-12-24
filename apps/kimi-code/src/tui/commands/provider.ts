@@ -578,6 +578,7 @@ async function handleCatalogProviderAdd(host: SlashCommandHost): Promise<void> {
   if (apiKey === undefined) return;
 
   const existingConfig = await host.harness.getConfig();
+  const previousDefaultModel = existingConfig.defaultModel;
   if (existingConfig.providers[providerId] !== undefined) {
     await host.harness.removeProvider(providerId);
   }
@@ -596,6 +597,9 @@ async function handleCatalogProviderAdd(host: SlashCommandHost): Promise<void> {
   await host.harness.setConfig({
     providers: config.providers,
     models: config.models,
+    ...(previousDefaultModel !== undefined && config.models?.[previousDefaultModel] !== undefined
+      ? { defaultModel: previousDefaultModel }
+      : {}),
   });
 
   await host.authFlow.refreshConfigAfterLogin();

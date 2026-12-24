@@ -483,7 +483,6 @@ timeout_ms = 30000
 | --- | --- | --- | --- |
 | `keep_alive_on_exit` | `boolean` | `false` | 会话关闭或 Kimi Code 退出时是否保留本机上仍在运行的后台 `Bash` 命令；后台子 Agent 以及远程环境中的命令始终会停止。保留的命令不再受 Kimi Code 管理，重新打开会话后显示为已丢失，需要自行结束。print 模式下另作 `print_background_mode` 的回退：`true` 等价于 `drain` |
 | `kill_grace_period_ms` | `integer` | `5000` | 任务被请求正常终止后，等待自行结束的宽限时间（毫秒），超时后强制停止 |
-| `bash_auto_background_on_timeout` | `boolean` | `true` | 前台 `Bash` 命令超时后转为后台任务而非终止；设为 `false` 恢复超时即终止 |
 | `bash_task_timeout_s` | `integer` | `0` | 后台 `Bash` 任务默认超时（秒），也用于前台命令转入后台后的重新计时；缺省或 `0` 表示无超时，任务运行到自行结束或被手动停止；单次调用显式传入的 `timeout` 不受影响 |
 | `print_background_mode` | `"exit" \| "drain" \| "steer"` | `"steer"` | 仅 print 模式生效；`"exit"` 立即退出、`"drain"` 等待终态（结果不回馈）、`"steer"` 由后台任务合成消息继续 turn（合成消息续跑至无未决任务） |
 | `print_wait_ceiling_s` | `integer` | `2147483` | 等待/steer 循环的墙钟上限（秒），非 print 模式或 `"exit"` 时无效 |
@@ -557,7 +556,7 @@ enabled = false
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `name` | `string` | — | Agent 在系统提示词中的自称（填充 `${product_name}` 变量，你自己的 `SYSTEM.md` 和 agent 文件同样适用） |
+| `name` | `string` | — | Agent 在内置系统提示词中的自称（填充内置模板中的 `${product_name}`；自定义 `SYSTEM.md` 和 Agent 文件不展开 `${product_name}`） |
 | `slug` | `string` | 由 `name` 派生 | 协议字段中的机器标识：`User-Agent` 产品名与 MCP 客户端名；省略时由 `name` 派生（转小写，非字母数字折叠为 `-`） |
 
 ```toml
@@ -615,12 +614,12 @@ max_chars = 100000
 
 ## `image`
 
-`image` 控制图片发送给模型前的压缩行为，对所有图片入口生效（粘贴或附加的图片、`Read` / `ReadMediaFile` 读图、MCP 工具结果里的图片等）。图片进入会话时会无损保存原图，并在每次构建模型请求时按本次发送通道从原图做一次适配。
+`image` 控制图片发送给模型前的压缩行为，对所有图片入口生效（粘贴或附加的图片、`Read` 读图、MCP 工具结果里的图片等）。图片进入会话时会无损保存原图，并在每次构建模型请求时按本次发送通道从原图做一次适配。
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `max_edge_px` | `integer` | `2000` | 图片最长边上限（像素）。超过时按比例缩小到该值以内；调大可保留更多细节，代价是更大的请求体积 |
-| `read_byte_budget` | `integer` | `512000`（500 KB） | 图片以内嵌方式（base64 编码放进请求体）发给模型时的单图字节预算，超出时在发送前压缩。以文件上传方式发给模型（例如 Kimi 模型）的图片不占请求体，不受此限制，只受 `max_edge_px` 约束；使用 `full_resolution` 读取的图片跳过默认适配，内嵌发送时超出供应商单图字节硬上限（或调高后的 `read_byte_budget`）会被省略并提示裁剪，文件上传发送时按原图上传 |
+| `read_byte_budget` | `integer` | `512000`（500 KB） | 图片以内嵌方式（base64 编码放进请求体）发给模型时的单图字节预算，超出时在发送前压缩。以文件上传方式发给模型（例如 Kimi 模型）的图片不占请求体，不受此限制，只受 `max_edge_px` 约束；使用 `ReadMediaFile` 的 `full_resolution`（仅在媒体读取并入 [`Read`](../reference/tools.md#文件类) 之前创建的会话中可用）读取的图片跳过默认适配，内嵌发送时超出供应商单图字节硬上限（或调高后的 `read_byte_budget`）会被省略并提示裁剪，文件上传发送时按原图上传 |
 
 无法重新编码的图片（例如 GIF、动态 WebP 或解码器无法读取的图片）跳过压缩，内嵌发送时在供应商单图字节上限内原样发送，不受 `read_byte_budget` 控制。
 
@@ -749,6 +748,33 @@ pattern = "Bash(rm -rf*)"
 decision = "ask"
 pattern = "Bash"
 ```
+
+### 文件规则
+
+`Read`、`Write`、`Edit` 规则的参数模式是路径。相对路径从工作目录算起，`~` 表示用户主目录。要让 Agent 不碰某个目录，需要对每个可能访问它的工具分别写 `deny` 规则：
+
+```toml
+[[permission.rules]]
+decision = "deny"
+pattern = "Read(secrets/**)"
+
+[[permission.rules]]
+decision = "deny"
+pattern = "Write(secrets/**)"
+
+[[permission.rules]]
+decision = "deny"
+pattern = "Edit(secrets/**)"
+```
+
+- **隐藏文件**：在 `deny` 和 `ask` 规则里，`*` 和 `**` 也匹配以点开头的名字。`Read(secrets/**)` 包含 `secrets/.token`，`Write(**)` 包含 `.github/workflows/ci.yml`。在 `allow` 规则里不匹配，需要自己写出这个点，例如 `Write(.github/**)`。其他工具的规则也一样：`Bash(rm *)` 作为 `deny` 规则时也包含 `rm .env`。
+- **搜索**：被带路径的 `Read` `deny` 规则覆盖的文件，不会出现在 `Grep` 和 `Glob` 的结果里。`Glob` 的 `deny` 规则（如 `Glob(secrets/**)`）只让文件名不出现在 `Glob` 的结果里。`ask` 规则不影响搜索结果。
+- **符号链接**：`deny` 和 `ask` 规则同时检查 Agent 使用的路径和它实际指向的文件，`allow` 规则只检查 Agent 使用的路径。如果无法确定路径指向哪里（例如链接的目标不存在），所有带路径的 `deny` 和 `ask` 规则都会对它生效。如果规则里符号链接的前面有通配符，请再加一条写真实路径的规则。
+- **硬链接**：用 `ln` 等命令给同一个文件起的另一个名字不会被识别，请为那个名字也加一条规则。
+
+::: warning 注意
+文件规则管不到 `Bash`。配置了上面的规则后，`cat secrets/token` 这样的命令或脚本仍然能读到这个目录。MCP 工具、自定义工具和 hook 也不受限制。如果也要拦住命令，请对 `Bash` 设置 `deny` 或 `ask` 规则，或者在访问不到这些文件的环境里运行 Kimi Code。
+:::
 
 ::: tip
 MCP server 的声明配置写在 `~/.kimi-code/mcp.json` 或项目内 `.kimi-code/mcp.json` 中，不在 `config.toml` 里。交互式配置入口是 `/mcp-config`，详见 [Model Context Protocol](../customization/mcp.md)。

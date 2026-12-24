@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useConfirmDialog, useFileDiffs, useIsMobile, useIsWideMobile, useWarningActions, useWorkspaceViews } from '@moonshot-ai/app-client/composables';
-import { filesStore } from '@moonshot-ai/app-client/stores';
-import { useKimiWebClient } from '@moonshot-ai/app-client/client';
-import type { useFilePreview, usePanelTabs } from '@moonshot-ai/app-client/composables';
-import type { FilePreviewRequest } from '@moonshot-ai/app-core/client';
-import { hasDesktopBridge } from '@moonshot-ai/app-core/lib';
-import { ResizeHandle, useFileStaleness } from '@moonshot-ai/app-components';
+import { Button, Icon, IconButton } from '../../ui';
+import { useConfirmDialog, useFileDiffs, useIsMobile, useIsWideMobile, usePlugins, useWarningActions, useWorkspaceViews, useSessionActions, useConversationStatus, useSideChat, useMainTranscript, useActiveSession } from '../../client/composables';
+import {
+  isPluginPanelKeptAlive,
+  reloadPluginSandbox,
+  removeKeepAlivePluginPanel,
+  requestPluginPermissionApproval,
+  touchKeepAlivePluginPanel,
+  useUiPlugins,
+  type UiPluginPanelEntry,
+} from '../../client/plugins';
+import { filesStore } from '../../client/stores';
+import type { useFilePreview, usePanelTabs } from '../../client/composables';
+import type { FilePreviewRequest } from '../../core/client';
+import { hasDesktopBridge } from '../../core/lib';
+import { ResizeHandle, useFileStaleness } from '../../features';
 import { useTerminalArea } from '../../composables/terminalStartup';
 import { useNativeTerminal } from '../../composables/useNativeTerminal';
 import { createTerminalCloseGuard } from '../../lib/terminalCloseGuard';
@@ -19,12 +28,13 @@ import PanelBrowserTab from '../browser/PanelBrowserTab.vue';
 import type {
   BrowserTabPayload,
   PanelLauncherType,
+  PluginTabPayload,
   TermTabPayload,
   TurnDiffTabPayload,
-} from '@moonshot-ai/app-client/panel';
-import { isDebugModeEnabled, setTraceEnabled } from '@moonshot-ai/app-client/trace';
-import { createSideChatCloseGuard, panelCloseTargets, type PanelCloseAction } from '@moonshot-ai/app-client/panel';
-import type { SelectionActionPayload } from '@moonshot-ai/app-client/lib';
+} from '../../client/panel';
+import { isDebugModeEnabled, setTraceEnabled } from '../../client/lib/trace';
+import { createSideChatCloseGuard, panelCloseTargets, type PanelCloseAction } from '../../client/panel';
+import type { SelectionActionPayload } from '../../client/lib';
 import { panelComponents } from './panelComponents';
 import { panelTabProps, type PanelAdapterCtx } from './panelAdapters';
 import type { OpenMediaRequest } from '../../types';
@@ -46,7 +56,8 @@ const props = defineProps<{
   canOpenTerm: boolean;
   canOpenBrowser: boolean;
   browserOccluded: boolean;
-  onQuoteAction: (payload: SelectionActionPayload) => void;
+  browserFloatingOccluded?: boolean;
+  onQuoteAction: (payload: SelectionActionPayload, source?: string) => void;
 }>();
 const emit = defineEmits<{
   openBrowserSettings: [section: BrowserSettingsSection];
@@ -56,7 +67,18 @@ const { t } = useI18n();
 const { pushOperationFailure } = useWarningActions();
 const isMobile = useIsMobile();
 const isWideMobile = useIsWideMobile();
-const client = useKimiWebClient();
+const { activeSessionId } = useActiveSession();
+const { turns } = useMainTranscript();
+const {
+  sideChatTurnsOf,
+  sideChatRunningOf,
+  sideChatSendingOf,
+  sideChatTurnErrorOf,
+  sendSideChatPromptOn,
+  cancelSideChatOn,
+} = useSideChat();
+const { status, changes, gitInfo } = useConversationStatus();
+const { forkSession } = useSessionActions();
 const { activeWorkspaceId } = useWorkspaceViews();
 const { loadFileDiff } = useFileDiffs();
 const rootEl = ref<HTMLElement | null>(null);
@@ -68,9 +90,39 @@ watch([props.panel.panelVisible, () => props.layoutMoving === true], ([visible, 
 });
 const terminalStore = useNativeTerminal();
 const desktopBridge = hasDesktopBridge();
+const {
+  panels: registeredPluginPanels,
+  pluginCrashErrors,
+  pendingRuntimePermissionRequest,
+  dismissPluginCrashError,
+} = useUiPlugins();
 const presentedTabs = computed(() => props.panel.panelTabs.value.filter(tab => {
   return desktopBridge || (tab.type !== 'browser' && tab.type !== 'term');
 }).map(tab => {
+  if (tab.type === 'plugin') {
+    const payload = tab.payload as PluginTabPayload | undefined;
+    if (!payload) return tab;
+    const liveEntry = registeredPluginPanels.value.find(
+      (entry) => entry.key === `${payload.pluginId}:${payload.panelId}`,
+    );
+    if (!liveEntry) return tab;
+    const nextPresentation = liveEntry.iconUrl
+      ? { title: liveEntry.title, favicon: liveEntry.iconUrl }
+      : { title: liveEntry.title, icon: liveEntry.iconName };
+    if (
+      liveEntry.title === tab.title &&
+      tab.presentation?.title === nextPresentation.title &&
+      tab.presentation?.favicon === nextPresentation.favicon &&
+      tab.presentation?.icon === nextPresentation.icon
+    ) {
+      return tab;
+    }
+    return {
+      ...tab,
+      title: liveEntry.title,
+      presentation: nextPresentation,
+    };
+  }
   if (tab.type !== 'term') return tab;
   const payload = tab.payload as TermTabPayload | undefined;
   const terminal = terminalStore.allTabs.value.find(item => item.id === payload?.ptyId);
@@ -86,31 +138,31 @@ function moveTerminalToBottom(tabId: string, index: number): void {
 const approveClose = createTerminalCloseGuard({ inspect: ids => terminalStore.inspect(ids), confirm, t });
 const approveSideChatClose = createSideChatCloseGuard({
   hasActivity: (agentId) =>
-    client.sideChatRunningOf(agentId) ||
-    client.sideChatSendingOf(agentId) ||
-    client.sideChatTurnsOf(agentId).length > 0,
+    sideChatRunningOf(agentId) ||
+    sideChatSendingOf(agentId) ||
+    sideChatTurnsOf(agentId).length > 0,
   confirm,
   t,
 });
 async function requestClose(action: PanelCloseAction, id?: string): Promise<void> {
   const targets = panelCloseTargets(presentedTabs.value, action, id);
   if (targets.length === 0) return;
-  const session = client.activeSessionId.value;
+  const session = activeSessionId.value;
   const workspace = activeWorkspaceId.value;
   const approved = await approveClose(targets.map(tab => ({
     id: tab.id, title: tab.presentation?.title ?? tab.title,
     ptyId: tab.type === 'term' ? (tab.payload as TermTabPayload | undefined)?.ptyId : undefined,
   })));
-  if (!approved || session !== client.activeSessionId.value || workspace !== activeWorkspaceId.value) return;
+  if (!approved || session !== activeSessionId.value || workspace !== activeWorkspaceId.value) return;
   const sideChatApproved = await approveSideChatClose(targets);
-  if (!sideChatApproved || session !== client.activeSessionId.value || workspace !== activeWorkspaceId.value) return;
+  if (!sideChatApproved || session !== activeSessionId.value || workspace !== activeWorkspaceId.value) return;
   for (const tab of targets) {
     if (props.panel.panelTabs.value.some(current => current.id === tab.id && current.payload === tab.payload)) props.panel.closeTab(tab.id);
   }
   focusAfterTabClose();
 }
 
-const staleness = useFileStaleness({ turns: client.turns, sessionId: client.activeSessionId, cwd: computed(() => client.status.value.cwd) });
+const staleness = useFileStaleness({ turns, sessionId: activeSessionId, cwd: computed(() => status.value.cwd) });
 
 const previewTracker = staleness.createTracker('preview', () => {
   const target = props.filePreview.previewTarget.value;
@@ -136,7 +188,7 @@ watch(
 const diffTracker = staleness.createTracker('diff', () => {
   const rel = filesStore().selectedDiffPath;
   if (!rel) return [];
-  const cwd = filesStore().selectedDiffRoot ?? client.status.value.cwd;
+  const cwd = filesStore().selectedDiffRoot ?? status.value.cwd;
   return [rel, cwd ? (/[/\\]$/.test(cwd) ? `${cwd}${rel}` : `${cwd}/${rel}`) : null];
 });
 let diffStartMarkers: ReadonlyMap<string, string> | undefined;
@@ -153,11 +205,24 @@ if (restoredDiffPath) void loadFileDiff(restoredDiffPath, { preserveCurrent: tru
 
 const adapterCtx: PanelAdapterCtx = {
   panel: props.panel,
-  client,
+  client: {
+    activeSessionId,
+    status,
+    turns,
+    changes,
+    gitInfo,
+    sideChatTurnsOf,
+    sideChatSendingOf,
+    sideChatRunningOf,
+    sideChatTurnErrorOf,
+    sendSideChatPromptOn,
+    cancelSideChatOn,
+  },
   filePreview: props.filePreview,
   previewStale: previewTracker.stale,
   diffStale: diffTracker.stale,
   onOpenMedia: props.onOpenMedia,
+  onQuoteAction: (payload, source) => props.onQuoteAction(payload, source),
   openFile: (target) => (props.openFile ?? props.panel.openFilePreview)(target),
 };
 
@@ -167,7 +232,8 @@ const activeBinding = computed(() => {
   if (
     !tab ||
     tab.type === 'term' ||
-    tab.type === 'browser'
+    tab.type === 'browser' ||
+    tab.type === 'plugin'
   ) {
     return null;
   }
@@ -175,10 +241,12 @@ const activeBinding = computed(() => {
   if (!component) return null;
   const bindings = panelTabProps(tab, adapterCtx);
   if (!bindings) return null;
-  const key =
-    tab.type === 'turn-diff' && tab.payload !== undefined
-      ? `${tab.id}:${(tab.payload as TurnDiffTabPayload).turnId}:${(tab.payload as TurnDiffTabPayload).change.path}`
-      : tab.id;
+  let key = tab.id;
+  if (tab.type === 'turn-diff' && tab.payload !== undefined) {
+    key = `${tab.id}:${(tab.payload as TurnDiffTabPayload).turnId}:${(tab.payload as TurnDiffTabPayload).change.path}`;
+  } else if (tab.type === 'diff') {
+    key = `${tab.id}:${activeSessionId.value ?? ''}:${bindings['root'] ?? ''}`;
+  }
   const cache = tab.type === 'agent' || tab.type === 'turn-diff' ? tab.type : null;
   return { tabId: tab.id, key, component, props: bindings, cache };
 });
@@ -262,11 +330,11 @@ async function runBrowserTabAction(tabId: string, action: BrowserTabAction): Pro
   if (action === 'duplicate') {
     const bridge = getNativeBrowserBridge();
     if (bridge === null) return;
-    const session = client.activeSessionId.value, workspace = activeWorkspaceId.value;
+    const session = activeSessionId.value, workspace = activeWorkspaceId.value;
     const interaction = props.panel.panelInteractionVersion.value;
     const browserId = createBrowserId();
     const state = await bridge.browserClone(payload.browserId, browserId);
-    if (client.activeSessionId.value !== session || activeWorkspaceId.value !== workspace || !props.panel.panelTabs.value.some(tab => tab.id === tabId)) {
+    if (activeSessionId.value !== session || activeWorkspaceId.value !== workspace || !props.panel.panelTabs.value.some(tab => tab.id === tabId)) {
       bridge.browserClose(browserId);
       return;
     }
@@ -287,10 +355,10 @@ async function runBrowserTabAction(tabId: string, action: BrowserTabAction): Pro
     return;
   }
   if (action === 'fork') {
-    const sessionId = client.activeSessionId.value;
+    const sessionId = activeSessionId.value;
     if (sessionId !== null) {
       props.panel.activateTab(tabId);
-      await client.forkSession(sessionId);
+      await forkSession(sessionId);
     }
     return;
   }
@@ -340,7 +408,7 @@ async function onAddTab(type: PanelLauncherType): Promise<void> {
   const launcherHadFocus =
     document.activeElement instanceof HTMLElement &&
     document.activeElement.closest('.pl') !== null;
-  const sessionAtCall = client.activeSessionId.value;
+  const sessionAtCall = activeSessionId.value;
   const workspaceAtCall = activeWorkspaceId.value;
   if (type === 'browser') {
     const tab = props.panel.openTab('browser', {
@@ -380,9 +448,9 @@ async function onAddTab(type: PanelLauncherType): Promise<void> {
     if (acted) return;
     if (!launcherHadFocus) return;
     if (type === 'btw') {
-      if (result?.sessionId != null && result.sessionId !== client.activeSessionId.value) return;
+      if (result?.sessionId != null && result.sessionId !== activeSessionId.value) return;
     } else if (
-      client.activeSessionId.value !== sessionAtCall ||
+      activeSessionId.value !== sessionAtCall ||
       (sessionAtCall === null && activeWorkspaceId.value !== workspaceAtCall)
     ) {
       return;
@@ -424,7 +492,147 @@ async function browserShortcut(action: 'reload' | 'new-tab' | 'focus-address'): 
 }
 
 const pfcHostEl = ref<HTMLElement | null>(null);
-defineExpose({ focusSideChatInput, openBrowserUrl, browserShortcut, requestClose, openLauncherTab: onAddTab, syncActiveBrowserBounds, rootEl, pfcHostEl });
+const pluginHostSlotEl = ref<HTMLElement | null>(null);
+const { state: pluginsShelfState, setEnabled: setPluginEnabled, busyKey: pluginBusyKey } = usePlugins();
+const pluginApprovalPending = ref(false);
+
+const activePluginEntry = computed<UiPluginPanelEntry | null>(() => {
+  if (!contentVisible.value) return null;
+  const tab = props.panel.activeTab.value;
+  if (!tab || tab.type !== 'plugin' || tab.payload === undefined) return null;
+  const payload = tab.payload as PluginTabPayload;
+  const key = `${payload.pluginId}:${payload.panelId}`;
+  return registeredPluginPanels.value.find((entry) => entry.key === key) ?? null;
+});
+
+const activePluginUrlKey = computed<string | null>(() =>
+  activePluginEntry.value?.resolvedUrl !== undefined ? activePluginEntry.value.key : null,
+);
+
+const activePluginHostEntry = computed<UiPluginPanelEntry | null>(() =>
+  activePluginEntry.value?.usesHostFrame === true ? activePluginEntry.value : null,
+);
+
+const activePluginSummary = computed(() => {
+  const pid = activePluginEntry.value?.pluginId;
+  if (!pid) return undefined;
+  return pluginsShelfState.installed.find((p) => p.id === pid);
+});
+
+const activePluginIsLocalPath = computed<boolean>(() => {
+  return Boolean(activePluginSummary.value) && activePluginEntry.value?.needsPermissionApproval !== true;
+});
+
+const activePluginReloadBusy = computed<boolean>(() => {
+  const pid = activePluginEntry.value?.pluginId;
+  if (!pid) return false;
+  return pluginsShelfState.busy[pluginBusyKey(pid, 'reload')] === true;
+});
+
+const activePluginCrashMessage = computed<string | null>(() => {
+  const pid = activePluginEntry.value?.pluginId;
+  if (!pid || activePluginEntry.value?.needsPermissionApproval) return null;
+  return pluginCrashErrors[pid] ?? null;
+});
+
+const isPermissionDialogOpenForActivePanel = computed<boolean>(() => {
+  const pid = activePluginEntry.value?.pluginId;
+  if (!pid) return false;
+  return pluginApprovalPending.value || pendingRuntimePermissionRequest.value?.pluginId === pid;
+});
+
+async function onApproveActivePluginPanel(): Promise<void> {
+  const pid = activePluginEntry.value?.pluginId;
+  if (!pid || pluginApprovalPending.value) return;
+  pluginApprovalPending.value = true;
+  try {
+    await requestPluginPermissionApproval(pid);
+  } finally {
+    pluginApprovalPending.value = false;
+  }
+}
+
+async function onReloadActivePluginPanel(): Promise<void> {
+  const pid = activePluginEntry.value?.pluginId;
+  if (!pid || activePluginReloadBusy.value) return;
+  await reloadPluginSandbox(pid);
+}
+
+async function onDisableActivePluginPanel(): Promise<void> {
+  const pid = activePluginEntry.value?.pluginId;
+  if (!pid) return;
+  await setPluginEnabled(pid, false);
+}
+
+function onDismissActivePluginCrash(): void {
+  const pid = activePluginEntry.value?.pluginId;
+  if (!pid) return;
+  if (typeof dismissPluginCrashError === 'function') {
+    dismissPluginCrashError(pid);
+  } else {
+    delete pluginCrashErrors[pid];
+  }
+}
+
+const showPluginHostSlot = computed<boolean>(
+  () =>
+    activePluginEntry.value?.needsPermissionApproval !== true &&
+    (activePluginHostEntry.value !== null ||
+      (props.panel.panelVisible.value &&
+        props.panel.activeTab.value?.type === 'plugin' &&
+        activePluginUrlKey.value === null)),
+);
+
+let previousActivePluginKey: string | null = null;
+watch(
+  [() => props.panel.panelTabs.value, () => activePluginEntry.value?.key ?? null],
+  ([tabs, currentActiveKey]) => {
+    const openPluginKeys = new Set<string>();
+    for (const tab of tabs) {
+      if (tab.type !== 'plugin' || tab.payload === undefined) continue;
+      const p = tab.payload as PluginTabPayload;
+      openPluginKeys.add(`${p.pluginId}:${p.panelId}`);
+    }
+    if (previousActivePluginKey && previousActivePluginKey !== currentActiveKey) {
+      if (openPluginKeys.has(previousActivePluginKey)) {
+        touchKeepAlivePluginPanel(previousActivePluginKey, false);
+      } else {
+        removeKeepAlivePluginPanel(previousActivePluginKey);
+      }
+    }
+    if (currentActiveKey) {
+      touchKeepAlivePluginPanel(currentActiveKey, true);
+    }
+    for (const entry of registeredPluginPanels.value) {
+      if (!openPluginKeys.has(entry.key)) {
+        removeKeepAlivePluginPanel(entry.key);
+      }
+    }
+    previousActivePluginKey = currentActiveKey;
+  },
+  { immediate: true },
+);
+
+const mountedUrlPluginPanels = computed<UiPluginPanelEntry[]>(() =>
+  registeredPluginPanels.value.filter(
+    (entry) =>
+      entry.resolvedUrl !== undefined &&
+      (entry.key === activePluginUrlKey.value || isPluginPanelKeptAlive(entry.key)),
+  ),
+);
+
+function onOpenPluginPanel(entry: UiPluginPanelEntry): void {
+  props.panel.openPluginPanel({
+    pluginId: entry.pluginId,
+    panelId: entry.id,
+    title: entry.title,
+    icon: entry.icon,
+    iconUrl: entry.iconUrl,
+    expandable: entry.expandable,
+  });
+}
+
+defineExpose({ focusSideChatInput, openBrowserUrl, browserShortcut, requestClose, openLauncherTab: onAddTab, syncActiveBrowserBounds, rootEl, pfcHostEl, pluginHostSlotEl, activePluginHostEntry });
 const pfcHostH = ref(0);
 const terminalArea = ref<HTMLElement | null>(null);
 useTerminalArea('panelTabs', terminalArea, () => !props.panel.panelVisible.value || props.layoutMoving, pfcHostH);
@@ -508,13 +716,13 @@ watch(
         :expanded="panel.panelExpanded.value"
         :visible="panel.panelVisible.value"
         :can-expand="props.panel.panelCanExpand.value && (!isMobile || isWideMobile)"
-        :can-open-diff="Boolean(client.activeSessionId.value)"
+        :can-open-diff="Boolean(activeSessionId)"
         :can-open-files="Boolean(activeWorkspaceId)"
         :can-open-term="canOpenTerm"
         :can-open-browser="canOpenBrowser"
-        :can-fork-browser="Boolean(client.activeSessionId.value)"
+        :can-fork-browser="Boolean(activeSessionId)"
         :browser-states="browserStates"
-        :can-open-btw="Boolean(client.activeSessionId.value)"
+        :can-open-btw="Boolean(activeSessionId)"
         @activate="activatePanelTab"
         @move="panel.moveTab"
         @move-to-bottom="moveTerminalToBottom"
@@ -523,10 +731,25 @@ watch(
         @close-to-right="requestClose('right', $event)"
         @close-all="requestClose('all')"
         @add="onAddTab"
+        @add-plugin="onOpenPluginPanel"
         @browser-tab-action="onBrowserTabAction"
         @toggle-expanded="panel.toggleExpanded()"
         @hide="panel.hidePanel()"
-      />
+      >
+        <template #tail-leading>
+          <IconButton
+            v-if="activePluginEntry && activePluginIsLocalPath && !activePluginEntry.needsPermissionApproval"
+            size="sm"
+            :label="t('settings.plugins.reloadPlugin')"
+            :tooltip="t('settings.plugins.reloadPlugin')"
+            :disabled="activePluginReloadBusy"
+            data-testid="plugin-panel-reload-btn"
+            @click="onReloadActivePluginPanel"
+          >
+            <Icon name="refresh" />
+          </IconButton>
+        </template>
+      </PanelTabBar>
       <div ref="terminalArea" class="pt-body">
         <PanelBrowserTab
           v-for="binding in browserBindings"
@@ -537,6 +760,7 @@ watch(
           :browser-id="binding.browserId"
           :active="browserActive(binding.tabId)"
           :occluded="browserOccluded"
+          :floating-occluded="browserFloatingOccluded"
           :expanded="panel.panelExpanded.value"
           @toggle-expanded="panel.toggleExpanded()"
           @title-change="panel.updateBrowserTabTitle(binding.tabId, $event)"
@@ -552,6 +776,85 @@ watch(
           :error="binding.error"
           :active="panel.panelVisible.value && binding.tabId === panel.activeTabId.value"
           @quote-action="onQuoteAction"
+        />
+        <div
+          v-if="activePluginEntry && activePluginCrashMessage"
+          class="pt-plugin-bar is-crash"
+        >
+          <span class="pt-plugin-crash-msg">
+            {{ t('settings.plugins.sandboxCrashBanner', { message: activePluginCrashMessage }) }}
+          </span>
+          <div class="pt-plugin-bar-btns">
+            <Button
+              size="xs"
+              variant="secondary"
+              :loading="activePluginReloadBusy"
+              @click="onReloadActivePluginPanel"
+            >
+              {{ t('settings.plugins.reloadPlugin') }}
+            </Button>
+            <Button
+              size="xs"
+              variant="secondary"
+              @click="onDisableActivePluginPanel"
+            >
+              {{ t('settings.plugins.disablePlugin') }}
+            </Button>
+            <IconButton
+              size="sm"
+              :label="t('common.close')"
+              :tooltip="t('common.close')"
+              data-testid="plugin-crash-dismiss-btn"
+              @click="onDismissActivePluginCrash"
+            >
+              <Icon name="close" size="sm" />
+            </IconButton>
+          </div>
+        </div>
+        <div
+          v-if="activePluginEntry?.needsPermissionApproval"
+          class="pt-plugin-perm-gate"
+          :class="{ 'is-dialog-open': isPermissionDialogOpenForActivePanel }"
+          data-testid="plugin-panel-permission-gate"
+        >
+          <div class="pt-plugin-perm-card">
+            <Icon name="shield-question" size="lg" class="pt-plugin-perm-icon" />
+            <h3 class="pt-plugin-perm-title">{{ t('settings.plugins.permissionGateTitle') }}</h3>
+            <p class="pt-plugin-perm-desc">
+              {{
+                t('settings.plugins.permissionGateDesc', {
+                  name: activePluginSummary?.displayName || activePluginEntry.title,
+                })
+              }}
+            </p>
+            <Button
+              size="sm"
+              variant="primary"
+              :loading="pluginApprovalPending"
+              data-testid="plugin-panel-permission-gate-btn"
+              @click="onApproveActivePluginPanel"
+            >
+              {{ t('settings.plugins.permissionGateAction') }}
+            </Button>
+          </div>
+        </div>
+        <iframe
+          v-for="entry in mountedUrlPluginPanels"
+          v-show="activePluginUrlKey === entry.key && !entry.needsPermissionApproval"
+          :key="`plugin-url:${entry.key}:${entry.bootNonce}`"
+          class="pt-plugin-frame"
+          :class="{ 'has-bar': Boolean(activePluginCrashMessage) }"
+          :src="entry.resolvedUrl"
+          :sandbox="entry.iframeSandbox"
+          :allow="entry.iframeAllow || undefined"
+          :title="entry.title"
+          :data-plugin-panel-frame="entry.key"
+        />
+        <div
+          v-show="showPluginHostSlot"
+          ref="pluginHostSlotEl"
+          class="pt-plugin-host-slot"
+          :class="{ 'has-bar': Boolean(activePluginCrashMessage) }"
         />
         <KeepAlive :max="6">
           <component
@@ -580,12 +883,13 @@ watch(
         />
         <PanelLauncher
           v-if="!activeBinding && panel.panelTabs.value.length === 0"
-          :can-open-diff="Boolean(client.activeSessionId.value)"
+          :can-open-diff="Boolean(activeSessionId)"
           :can-open-files="Boolean(activeWorkspaceId)"
           :can-open-term="canOpenTerm"
           :can-open-browser="canOpenBrowser"
-          :can-open-btw="Boolean(client.activeSessionId.value)"
+          :can-open-btw="Boolean(activeSessionId)"
           @open="onAddTab"
+          @open-plugin="onOpenPluginPanel"
         />
       </div>
       <div ref="pfcHostEl" class="pfc-host" />
@@ -671,7 +975,9 @@ watch(
   border-left: none;
 }
 .pt-body {
+  position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
 }
 .pfc-host {
@@ -692,5 +998,94 @@ watch(
 .pt-body > * {
   height: 100%;
   box-sizing: border-box;
+}
+.pt-plugin-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 32px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border-bottom: var(--p-hairline) solid var(--color-line);
+  background: var(--color-surface);
+  font-size: var(--text-xs);
+}
+.pt-plugin-bar.is-crash {
+  background: var(--color-danger-soft, var(--color-warning-soft));
+  border-bottom-color: var(--color-danger-bd, var(--color-warning-bd));
+}
+.pt-plugin-crash-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+.pt-plugin-bar-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+.pt-plugin-frame,
+.pt-plugin-host-slot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: none;
+  display: block;
+}
+.pt-plugin-frame.has-bar,
+.pt-plugin-host-slot.has-bar {
+  top: 32px;
+  height: calc(100% - 32px);
+}
+.pt-plugin-host-slot {
+  pointer-events: none;
+}
+.pt-plugin-perm-gate {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  box-sizing: border-box;
+  background: var(--color-bg);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.pt-plugin-perm-gate.is-dialog-open {
+  opacity: 0;
+  pointer-events: none;
+}
+.pt-plugin-perm-card {
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-2-5);
+}
+.pt-plugin-perm-icon {
+  color: var(--color-text-muted);
+}
+.pt-plugin-perm-title {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+.pt-plugin-perm-desc {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--color-text-muted);
 }
 </style>

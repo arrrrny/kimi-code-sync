@@ -15,6 +15,7 @@ import { screenLocale, type ScreenAction } from './screens';
 import { getColorScheme } from './ui-state';
 import { stopShellEnvProbe } from '../system/shell-env';
 import { createWindow, reloadMainWindow, reportIfStillRunning, selectSessionInRenderer, sendLaunchAction, sendMenuActionWhenReady, setScreenActionHandler, showMainWindow, showStartupScreen } from '../window/main-window';
+import { closeAllPluginDebugWindows } from '../window/plugin-debug-window';
 import { cancelQuitting, getMainWindow, isQuitConfirmSkipped, markQuitting, sendToRenderer, type MainWindow } from '../window/window-registry';
 import { createTray, destroyTray } from '../shell/tray';
 import { initDockIcon } from '../shell/dock-icon';
@@ -30,7 +31,9 @@ import { initAutoUpdater } from '../release/updater';
 import { isCanaryVersion, isPreviewVersion, windowsAppId } from '../release/release-channel';
 import { parseLaunchArgs } from '../shell/jump-list';
 import { handleDeepLink, extractDeepLink, registerDeepLinkScheme } from './deep-link';
+import type { PluginInstallRequest } from '../../renderer/core/lib/pluginInstallSource';
 import { trackDesktopEvent } from '../diagnostics/track';
+import { reportStartupTiming } from '../diagnostics/startup-milestones';
 import { finalizeWindowLifecycle } from '../window/window-lifecycle';
 import { confirmUpdateRestart, shouldBlockQuit } from './quit-confirm';
 import { relaunchDesktop } from './relaunch';
@@ -85,6 +88,14 @@ function openDeepLinkPrPreview(pr: number): void {
   sendLaunchAction({ action: 'pr-preview', pr });
 }
 
+function openDeepLinkPlugin(url: string): void {
+  sendLaunchAction({ action: 'plugin-deep-link', url });
+}
+
+function openDeepLinkPluginInstall(request: PluginInstallRequest): void {
+  sendLaunchAction({ action: 'plugin-install', ...request });
+}
+
 function routeDeepLink(url: string): void {
   handleDeepLink(
     url,
@@ -93,6 +104,8 @@ function routeDeepLink(url: string): void {
     openDeepLinkWorkspace,
     openDeepLinkSession,
     openDeepLinkPrPreview,
+    openDeepLinkPlugin,
+    openDeepLinkPluginInstall,
   );
 }
 
@@ -211,6 +224,7 @@ export function main(): void {
     log.info('[kimi-desktop] quitting');
     markQuitStarted();
     for (const cleanup of [
+      closeAllPluginDebugWindows,
       destroyBrowserView,
       flushBrowserRecords,
       finalizeWindowLifecycle,
@@ -260,6 +274,10 @@ export function main(): void {
     }
   });
 
+  app.on('quit', () => {
+    killServerChildProcessesSync();
+  });
+
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
       app.quit();
@@ -276,10 +294,7 @@ export function main(): void {
     trackDesktopEvent('app_launched', {
       launch_intent: launch.newChat || launch.workspace !== undefined ? 'jump_list' : 'normal',
     });
-    trackDesktopEvent('startup_timing', {
-      phase: 'main_ready',
-      duration_ms: Math.round(process.uptime() * 1000),
-    });
+    reportStartupTiming('main_ready', Math.round(process.uptime() * 1000));
     app.on('child-process-gone', (_event, details) => {
       if (details.type !== 'GPU' || details.reason === 'clean-exit') return;
       const appUptimeMs = Math.round(process.uptime() * 1000);

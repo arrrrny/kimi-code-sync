@@ -62,6 +62,8 @@ export interface Environment {
 export interface TrackOptions {
   readonly endLeftovers?: boolean;
   readonly keepOnExit?: () => boolean;
+  /** Fires when the answer of `keepOnExit` may have changed. */
+  readonly onDidChangeKeepOnExit?: Event<void>;
 }
 
 export interface EnvironmentLease {

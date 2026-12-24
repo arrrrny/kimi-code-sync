@@ -135,7 +135,6 @@ function workspaceDirsStub(workDir: string, onDidChange: IProjectDirs['onDidChan
     ready: Promise.resolve(),
     primary: workDir,
     additionalDirs: [],
-    sharedAdditionalDirs: [],
     primaryByWorkspace: {},
     onDidChange,
   } as unknown as IProjectDirs;
@@ -881,7 +880,7 @@ describe('agent profile loaders + session catalog', () => {
 
         const prompt = stack.catalog.getDefault().systemPrompt({ cwd: '/work/dir' });
         expect(prompt).toContain('You are a custom main agent.');
-        expect(prompt).toContain('cwd=/work/dir');
+        expect(prompt).toContain('cwd=${cwd}');
         expect(prompt).toContain('unknown=${nope}');
       });
     });
