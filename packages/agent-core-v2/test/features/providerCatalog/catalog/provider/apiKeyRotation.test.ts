@@ -243,4 +243,52 @@ describe('rotation eligibility reasons', () => {
       reason: 'single-key',
     });
   });
+
+  it('exposes a controller for a provider with only rotateKeysOnServerErrors and reports the flags', () => {
+    const providers = service({ kilo: { ...THREE_KEYS, rotateKeys: false, rotateKeysOnServerErrors: true } });
+    const eligibility = rotationEligibility(providers, 'kilo');
+    expect(eligibility.eligible).toBe(true);
+    if (eligibility.eligible) {
+      expect(eligibility.controller.rotateKeys).toBe(false);
+      expect(eligibility.controller.rotateKeysOnServerErrors).toBe(true);
+    }
+  });
+
+  it('exposes a controller for a provider with only rotateKeys and reports rotateKeys true', () => {
+    const providers = service({ kilo: { ...THREE_KEYS, rotateKeys: true, rotateKeysOnServerErrors: false } });
+    const eligibility = rotationEligibility(providers, 'kilo');
+    expect(eligibility.eligible).toBe(true);
+    if (eligibility.eligible) {
+      expect(eligibility.controller.rotateKeys).toBe(true);
+      expect(eligibility.controller.rotateKeysOnServerErrors).toBe(false);
+    }
+  });
+
+  it('reports single-key when the new flag is set but only one key is configured', () => {
+    const providers = service({
+      kilo: {
+        type: 'openai',
+        apiKeys: { key1: { key: 'sk-alpha', name: 'work' } },
+        activeApiKeyId: 'key1',
+        rotateKeysOnServerErrors: true,
+      },
+    });
+    expect(rotationEligibility(providers, 'kilo')).toEqual({
+      eligible: false,
+      reason: 'single-key',
+    });
+  });
+
+  it('reports managed-provider and oauth-provider when the new flag is set', () => {
+    const managed = service({ 'managed:kimi-code': { ...THREE_KEYS, rotateKeys: false, rotateKeysOnServerErrors: true } });
+    expect(rotationEligibility(managed, 'managed:kimi-code')).toEqual({
+      eligible: false,
+      reason: 'managed-provider',
+    });
+    const oauth = service({ kilo: { ...THREE_KEYS, rotateKeys: false, rotateKeysOnServerErrors: true, oauth: { storage: 'file', key: 'k' } } });
+    expect(rotationEligibility(oauth, 'kilo')).toEqual({
+      eligible: false,
+      reason: 'oauth-provider',
+    });
+  });
 });
