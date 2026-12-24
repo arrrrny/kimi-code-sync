@@ -1072,15 +1072,7 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
   }
 
   function stubEndpoint(ids: readonly string[]): void {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<FetchMock>(async () =>
-        new Response(JSON.stringify({ data: ids.map((id) => ({ id })) }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      ),
-    );
+    vi.stubGlobal('fetch', vi.fn<FetchMock>(serveJson({ data: ids.map((id) => ({ id })) })));
   }
 
   it('pure: maps reasoning_options to supportEfforts/offEffort/defaultEffort', async () => {
