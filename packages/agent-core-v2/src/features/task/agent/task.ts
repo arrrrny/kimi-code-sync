@@ -12,7 +12,6 @@ export type {
 
 export const SESSION_CLOSED_REASON = 'Session closed';
 
-/** Stop reason for a host that ends its tasks because it is closing the session. */
 export class SessionClosedError extends Error {
   constructor() {
     super(SESSION_CLOSED_REASON);

@@ -24,7 +24,6 @@ const config = () => session.get(IConfigService);
 const requests = () => model().requests('main');
 const names = ({ view }: ModelRequest) => view.tools.map(({ name }) => name);
 
-/** Sends a message and returns what the model is told with it. */
 async function ask(...steps: ScriptedStep[]): Promise<string> {
   model().script(...steps, say('All right.'));
   const sent = requests().length;
@@ -34,7 +33,6 @@ async function ask(...steps: ScriptedStep[]): Promise<string> {
   return requests()[sent]!.remindersSinceReply.join('\n');
 }
 
-/** What a refresh of the list of models does to the model of this session. */
 async function refresh(change: { readonly maxContextSize?: number; readonly gains?: string }): Promise<void> {
   const models = config().get<Models>('models');
   const { maxContextSize, capabilities = [] } = models[MOCK_PROVIDER.model]!;
@@ -55,7 +53,6 @@ const addVision = async () => config().replace('models', {
   'provider/vision': { provider: 'test-provider', model: 'vision-model', maxContextSize: 262_144, capabilities: ['image_in', 'tool_use'] },
 });
 
-// The fake model also fails a test when a request does not start with what the model read before.
 it.each<[string, readonly { readonly act: () => unknown; readonly says?: readonly string[]; readonly silent?: RegExp }[]]>([
   ['the client brings tools and takes one away', [
     { act: async () => { await session.rpc.registerTool(clientTool('Lookup')); await session.rpc.registerTool(clientTool('Echo')); }, says: ['Lookup', 'Echo'] },
@@ -112,7 +109,6 @@ it('a smaller context window shortens the answers the model may give', async () 
   await ask();
   expect(longest(requests()[0]!)).toBeGreaterThan(64_000);
   await refresh({ maxContextSize: 64_000 });
-  // The message right after the refresh may still go out with the old limit.
   await ask();
   await ask();
   expect(longest(requests()[2]!)).toBe(64_000);

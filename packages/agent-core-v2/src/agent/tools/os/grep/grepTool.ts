@@ -65,7 +65,6 @@ const RG_MAX_COLUMNS = 500;
 const DEFAULT_HEAD_LIMIT = 250;
 const MTIME_STAT_CONCURRENCY = 32;
 
-// With --crlf, ripgrep rejects a pattern that names the carriage return itself.
 const CARRIAGE_RETURN_RE = /\r|\\r|\\[xu]\{?0*d/i;
 
 const CONTENT_LINE_RE = /^(.*?)([:-])(\d+)\2/;
@@ -407,8 +406,6 @@ interface SearchTarget {
   readonly operand: string;
 }
 
-// ripgrep matches --glob against paths relative to its working directory, so it has to run in the
-// searched directory. A relative operand keeps that true when the directory is reached by a symlink.
 async function resolveSearchTarget(
   fs: IHostFileSystem,
   searchRoot: string,
@@ -603,7 +600,6 @@ function parseRipgrepOutput(text: string, mode: GrepMode): ParsedGrepLine[] {
   return records;
 }
 
-// ripgrep reports a match in a binary file as a sentence, without the NUL that ends other paths.
 function parseBinaryFileLine(line: string): ParsedGrepLine | undefined {
   const match = BINARY_FILE_RE.exec(stripTrailingCarriageReturn(line));
   if (match?.[1] === undefined || match[2] === undefined) return undefined;

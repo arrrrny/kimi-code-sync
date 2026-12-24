@@ -57,8 +57,6 @@ export function resolveProgramPath(
   return found;
 }
 
-// Given a bare name, Windows starts a file in the working directory before it looks at PATH.
-// Other systems search only PATH, so there the name itself is enough.
 export function installedProgram(program: string, pathEnv?: string): string | undefined {
   return process.platform === 'win32' ? findOnPath(program, pathEnv) : program;
 }

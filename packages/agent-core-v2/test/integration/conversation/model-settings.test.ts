@@ -15,7 +15,6 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-/** A model that can think. `efforts` are the levels it lists. */
 const thinker = (name: string, efforts?: readonly string[], more: object = {}) => ({
   provider: 'kimi', model: name, maxContextSize: 128_000, capabilities: ['thinking', 'tool_use'], supportEfforts: efforts, ...more,
 });
@@ -52,7 +51,6 @@ async function ask(): Promise<ModelRequest> {
 
 type Choice = readonly [alias: string, level?: string];
 
-/** The user picks a model, or a thinking level, or both. An empty name keeps the model. */
 async function choose(...choices: readonly Choice[]): Promise<void> {
   for (const [alias, level] of choices) {
     if (alias !== '') await session.rpc.setModel({ model: alias });
@@ -68,7 +66,6 @@ interface Body {
   readonly [field: string]: unknown;
 }
 
-/** What a request asks of the model, for either protocol. */
 function asked({ body, view }: ModelRequest) {
   const { model: name, thinking, output_config: output, context_management: context, temperature, top_p: topP } = body as Body;
   return {
@@ -82,7 +79,6 @@ function asked({ body, view }: ModelRequest) {
 }
 
 const told = (event: string) => session.allEvents.filter(({ type, event: name }) => type !== '[wire]' && name === event).map(({ args }) => args as Record<string, unknown>);
-/** What a client that follows the session shows about it. */
 const shown = (): Record<string, unknown> => Object.assign({}, ...told('agent.status.updated')) as Record<string, unknown>;
 
 it.each<[string, readonly Choice[], string, string]>([
@@ -169,7 +165,6 @@ it.each<[string, { readonly file?: object; readonly env?: Record<string, string>
   const sent = asked(await ask());
   expect(sent).toEqual({ model: choices.at(-1)![0], effort: 'on', keep: 'all', stream: true, temperature: undefined, ...expected });
   expect(shown()['thinkingEffort']).toBe(sent.effort);
-  // Only Kimi models are told what a request is for, and the fake model sorts requests by that.
   model().lane(sent.model === 'other' ? 'main' : 'compaction').script(say('Summary.'));
   const compacted = session.once('compaction.completed');
   await session.rpc.beginCompaction({});

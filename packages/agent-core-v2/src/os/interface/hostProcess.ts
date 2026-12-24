@@ -25,7 +25,6 @@ export interface IHostProcess {
   readonly stdout: Readable;
   readonly stderr: Readable;
   readonly outputFile?: string;
-  /** What another process on this machine needs to end this one and everything it started. */
   readonly processTree?: ProcessTree;
   wait(): Promise<number>;
   kill(signal?: NodeJS.Signals): Promise<void>;

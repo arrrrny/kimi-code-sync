@@ -40,7 +40,6 @@ let telemetry: TelemetryRecord[];
 let changes: Emitter<Changes>;
 let program: { readonly runs?: () => Promise<void>; readonly prints?: string };
 
-/** Starts what `program` says, whatever the command is. */
 const processRunner: ReturnType<typeof createCommandRunner> = {
   ...createCommandRunner(''),
   spawn: async (...args) => {
@@ -52,7 +51,6 @@ const processRunner: ReturnType<typeof createCommandRunner> = {
 
 const at = (path: string) => join(work, path);
 
-/** Writes files of the project. A path without content gets a line of text. */
 async function put(...files: (string | readonly [path: string, content: string])[]): Promise<void> {
   for (const file of files) {
     const [path, content] = typeof file === 'string' ? [file, 'Some text.\n'] : file;
@@ -65,7 +63,6 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'nested-instructions-'));
   home = join(root, 'home');
   work = join(root, 'work');
-  // Glob and Grep use the search program that Kimi Code installed in its home directory.
   await put([`../home/bin/${process.platform === 'win32' ? 'rg.exe' : 'rg'}`, '']);
   vi.stubEnv('KIMI_CODE_HOME', home);
   await mkdir(at('.git'), { recursive: true });
@@ -88,7 +85,6 @@ function services(): TestAgentInput[] {
     hostEnvironmentServices(home),
     telemetryServices(recordingTelemetry(telemetry)),
     execEnvServices({ hostFs: new HostFileSystem(), processRunner }),
-    // What a session loads when it starts. Unlike the usual one of these tests, this one also tells when a file changes.
     sessionService(ISessionInstructionsProvider, {
       _serviceBrand: undefined,
       ready: Promise.resolve(),
@@ -103,21 +99,18 @@ function services(): TestAgentInput[] {
 
 async function open(...inputs: TestAgentInput[]): Promise<void> {
   session = await openTestAgent(...services(), permissionModeServices('yolo'), ...inputs);
-  // The instructions at the top of the project become part of the system prompt.
   await session.get(IAgentLoopService).bindProfile({ profile: 'agent', model: MOCK_PROVIDER.model });
 }
 
 const settled = () => session.get(IAgentLoopService).settled();
 const NOTE = 'apply to paths accessed by your recent tool call';
 
-/** The instructions this request points the model to, as paths in the project. */
 function told(request: ModelRequest): string[] {
   expect(request.texts('tool').filter((text) => text.includes(NOTE))).toEqual([]);
   return request.remindersSinceReply.filter((text) => text.includes(NOTE))
     .flatMap((text) => [...text.matchAll(/^- (.+)$/gm)].map(([, path]) => relative(work, path!)));
 }
 
-/** Plays a turn and returns the instructions the model is pointed to after each of its steps. */
 async function play(...steps: ScriptedStep[]): Promise<string[][]> {
   const sent = model().requests('main').length;
   model().script(...steps, say('Done.'));
@@ -130,7 +123,6 @@ async function play(...steps: ScriptedStep[]): Promise<string[][]> {
 
 const shown = () => telemetry.filter(({ event }) => event === 'agents_md_reminder_shown').map(({ properties }) => [properties?.['turn_id'], properties?.['tool_name'], properties?.['reminded_count']]);
 
-/** The instructions of a package, as the model is pointed to them. */
 const of = (name: string) => `packages/${name}/AGENTS.md`;
 const inside = (name: string, file = 'src/index.ts') => at(`packages/${name}/${file}`);
 const packages = (...names: string[]) => put(...names.flatMap((name) => [of(name), `packages/${name}/src/index.ts`]));
@@ -168,7 +160,6 @@ it('commands that list folders count as well, as long as it is clear which ones'
     'cd $DIR && ls packages/APP', 'cd ~/none && ls packages/APP', 'cd - && ls packages/APP', '/bin/ls packages/APP', './ls packages/APP', `cd packages/APP && ls '*.ts'`, 'ls packages/APP &&',
     'sudo ls packages/APP', '! ls packages/APP', '(cd packages && ls APP)', 'if [ -f x ]; then ls packages/APP; fi',
   ];
-  // Each command has a package of its own. A size or a depth that looks like a folder is none.
   const commands = [...clear, ...unclear].map((command, index) => {
     const own = (text: string) => text.replaceAll('APP', `p${index}`).replace('WORK', work);
     return typeof command === 'string' ? { command: own(command) } : { command: command.command, cwd: own(command.cwd) };
@@ -185,7 +176,6 @@ it('commands that list folders count as well, as long as it is clear which ones'
 
 it('commands name folders in the way of Git Bash on Windows', async () => {
   await packages('app', 'web');
-  // The files of drive C are those of the test folder.
   const files = new HostFileSystem();
   const drive = new Proxy(files, {
     get: (target, name: keyof HostFileSystem) => typeof target[name] !== 'function' ? target[name] : (...args: unknown[]) => (
@@ -215,7 +205,6 @@ it('in a remote environment the folders are those of its own working directory',
   };
   await open(agentService(IAgentEnvironmentService, remote), { cwd: join(root, 'local') });
   expect(await play(bash('ls packages/app'))).toEqual([[of('app')]]);
-  // The connection drops while the command runs, so nothing can be looked up.
   program = { runs: async () => { connected = false; } };
   expect(await play(bash('ls packages/web'))).toEqual([[]]);
   connected = true;
@@ -235,7 +224,6 @@ it('which files count as instructions, and for which folders', async () => {
     [join(root, 'outside/leaf')]: ['../outside/leaf/AGENTS.md'],
     [at('link')]: ['link/AGENTS.md'],
     '~/pkg': ['../home/pkg/AGENTS.md'],
-    // The instructions of the user are part of the system prompt too.
     [home]: [],
   };
   const after = await play(...Object.keys(folders).map((folder) => read(`${folder}/index.ts`)));
@@ -254,7 +242,6 @@ it('the model is pointed to the same instructions once, until that is no longer 
   await session.rpc.clearContext({});
   model().expectCacheBreak('the conversation starts over', { at: 'history' });
   expect(await play(read(at('index.ts')), read(inside('app')))).toEqual([[], [of('app')]]);
-  // Each file counts once in the telemetry, however often the model is pointed to it.
   expect(shown()).toEqual([[0, 'Read', 1], [0, 'Read', 1]]);
 });
 
@@ -285,7 +272,6 @@ it('reading or writing the instructions themselves is no reason to point to them
   await put(of('late'));
   expect(await play(read(inside('late')))).toEqual([[of('late')]]);
 
-  // A change that fails does not show the model what the file says.
   await packages('strict');
   expect(await play(edit({ path: at(of('strict')), old_string: 'No such rule.', new_string: 'Any.' }), read(inside('strict')))).toEqual([[of('strict')], []]);
 });
@@ -319,7 +305,6 @@ it('instructions that appear or go while the model works count from the next tim
   await compact();
   expect(await play(read(inside('app')))).toEqual([[]]);
 
-  // The model removes the file in the same message that reads its neighbor, right after the file was found.
   const found = shown().length + 1;
   program = { runs: async () => {
     await expect.poll(() => shown().length, { timeout: TIMEOUTS.wait }).toBe(found);

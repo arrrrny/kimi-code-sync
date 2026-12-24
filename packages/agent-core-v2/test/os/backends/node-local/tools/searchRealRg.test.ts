@@ -100,7 +100,6 @@ function needles(names: readonly string[]): Record<string, string> {
   return Object.fromEntries(names.map((name) => [name, 'needle\n']));
 }
 
-/** Finds the same file filter with both tools and returns the files, or the text when there are none. */
 async function filesMatching(pattern: string, options: { path?: string; include_ignored?: boolean } = {}) {
   const found = {
     Glob: await glob({ pattern, head_limit: 0, ...options }),

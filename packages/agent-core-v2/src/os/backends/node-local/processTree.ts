@@ -9,10 +9,6 @@ const RECORDED_START_SLACK_MS = 10_000;
 
 export const SHELL_ID_ENV = 'KIMI_CODE_SHELL_ID';
 
-// `taskkill /T` alone cannot stop a Git Bash command. It ends the running program before the shell,
-// which then starts the next part of the command, and it misses the MSYS programs the shell started:
-// their Windows parent is already gone. So the MSYS processes carrying the shell's id are ended from
-// the top down, each shell confirmed gone before its children. Prints the Windows ids it ended.
 const STOP_SHELL_SCRIPT = `
 taskkill=$SYSTEMROOT/System32/taskkill.exe
 ended=
@@ -65,13 +61,10 @@ exec "$taskkill" /T /F /PID "$2"`;
 function stopShellCommand(shell: WindowsShell, pid: number | undefined): { args: string[]; env: NodeJS.ProcessEnv } {
   return {
     args: ['-c', STOP_SHELL_SCRIPT, 'stop', `${SHELL_ID_ENV}=${shell.id}`, pid === undefined ? '' : String(pid)],
-    // Keep MSYS from rewriting `/T` into a path, and the user's startup file from running.
     env: { ...process.env, MSYS2_ARG_CONV_EXCL: '*', MSYS_NO_PATHCONV: '1', BASH_ENV: '' },
   };
 }
 
-// MSYS creates a forked child suspended and resumes it from the parent. A child that
-// was not visible yet when its parent ended stays suspended for good.
 function orphanSweepArgs(killedPids: readonly number[], startedAtMs: number): string[] {
   const script = [
     `$killed = @(${killedPids.join(',')})`,
@@ -114,7 +107,6 @@ function killRecordedRoot(tree: ProcessTree, root: RecordedRoot): void {
 
 function killedPidsFrom(output: string, tree: ProcessTree): number[] {
   const pids = new Set((output.match(/\d+/g) ?? []).map(Number));
-  // The root's parent is the process that started it, whose other children must survive.
   pids.delete(tree.parentPid);
   pids.add(tree.pid);
   return [...pids];
@@ -165,8 +157,6 @@ function signalReaches(pid: number, signal: NodeJS.Signals | 0): boolean {
 }
 
 export function signalLeftoverGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
-  // The system never reuses a pid while a group of that id has members, so a running
-  // process with this pid means the group is gone and the id belongs to someone else.
   if (signalReaches(pid, 0)) return false;
   return signalReaches(-pid, signal);
 }

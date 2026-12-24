@@ -161,7 +161,6 @@ function createTestFs(kaos: FakeKaos): IHostFileSystem {
   };
 }
 
-// What the search asks ripgrep about the ignore rules. It fails here, so every result of the main search is kept.
 function listsAllowedFiles(args: readonly string[]): boolean {
   return args.includes('--files') && (args.includes('--null') || args.includes('--quiet'));
 }

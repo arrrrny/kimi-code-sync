@@ -212,7 +212,6 @@ describe('a user who repeats the same command', () => {
     for (const event of ['tool_call_repeat', 'tool_call_turn_repeat', 'tool_call_dedup_detected']) expect(tracked(event, 'tool_name')).toEqual([]);
   });
 
-  // The app runs a user's command with a two-minute timeout, so only a model call with that timeout is the very same call.
   it.each(['look a', 'look b'])('neither adds to nor resets the count of a model at work by running %s', async (command) => {
     const session = await openSession();
     const again = call('Bash', { command: 'look a', timeout: 120 });

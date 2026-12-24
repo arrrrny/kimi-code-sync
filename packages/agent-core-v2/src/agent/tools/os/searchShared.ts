@@ -41,7 +41,6 @@ const GLOBS_TO_EXCLUDE: readonly string[] = [
 ];
 const MAX_REPORTED_SKIPS = 5;
 const SKIPPED_PATH_RE = /\(os error \d+\)$/;
-// Out of threads, memory or file descriptors: any part of the search may be missing.
 const RESOURCE_EXHAUSTED_RE = /resource temporarily unavailable|too many open files|cannot allocate memory|\(os error (?:8|14|1450|1455)\)/i;
 
 export interface SearchToolContext {
@@ -125,7 +124,6 @@ export function relativizeIfUnder(candidate: string, base: string, pathClass: Pa
   return normCandidate;
 }
 
-// Windows cannot start a process in a directory whose path reaches MAX_PATH.
 export function rgSearchCwd(searchRoot: string, pathClass: PathClass): string {
   let cwd = searchRoot;
   while (pathClass === 'win32' && cwd.length >= 260) {
@@ -142,7 +140,6 @@ export function anchorPattern(pattern: string, searchRoot: string, pathClass: Pa
   const dotted = /^(?:\.\/+)+/.exec(slashed);
   if (dotted !== null) return `/${slashed.slice(dotted[0].length)}`;
   const absolute = normalizeUserPath(slashed, pathClass);
-  // A backslash separates folders on Windows, except where it can only be meant to escape, as in `\[id\]`.
   if (!isAbsolute(absolute)) return pathClass === 'win32' ? pattern.replaceAll(/\\(?![[\]!])/g, '/') : pattern;
   const relativePattern = stripDirectoryPrefix(absolute, normalize(searchRoot), pathClass);
   return relativePattern === undefined ? pattern : `/${relativePattern}`;
@@ -158,18 +155,11 @@ function stripDirectoryPrefix(path: string, directory: string, pathClass: PathCl
 export interface RgFileFilter {
   readonly searchRoot: string;
   readonly cwd: string;
-  /** Already anchored with `anchorPattern`. */
   readonly pattern: string | undefined;
   readonly includeIgnored: boolean;
-  /** From `gitignoreAppliesWithoutRepository`. */
   readonly gitignoreWithoutRepository: boolean;
 }
 
-/**
- * ripgrep reads .gitignore files only inside a repository. Elsewhere it has to be told to, but then it
- * also obeys those in every parent directory, even above a repository: a home directory that keeps
- * dotfiles under version control often ignores `*`, which would hide every project below it.
- */
 export async function gitignoreAppliesWithoutRepository(
   fs: IHostFileSystem,
   searchRoot: string,
@@ -205,12 +195,6 @@ export async function gitignoreAppliesWithoutRepository(
   }
 }
 
-/**
- * Moves the plain folder names at the start of a pattern into the search root. `node_modules/react/**`
- * names its folder as clearly as a search path does, and ripgrep would not enter it from above when it
- * is ignored. A symbolic link stays in the pattern, because it can lead out of the folder that the
- * search was allowed to read.
- */
 export async function enterNamedDirectories(
   fs: IHostFileSystem,
   directory: string,
@@ -237,11 +221,6 @@ function isPlainFolderName(segment: string): boolean {
   return !/^\.{0,2}$|[*?[\]{}!\\]/.test(segment) && !VCS_DIRECTORIES_TO_EXCLUDE.some((name) => name === segment.toLowerCase());
 }
 
-/**
- * Whether the caller named a folder that the ignore rules exclude, such as `node_modules/react`, or one
- * where they leave nothing to see, such as `.venv` with its own `*`. Applying them there would only hide
- * what was asked for. Hidden files do not count: a folder with ignored contents often keeps a `.gitkeep`.
- */
 export async function isIgnoredDirectory(
   fs: IHostFileSystem,
   processService: IHostProcessService,
@@ -277,7 +256,6 @@ export async function isIgnoredDirectory(
   return (await Promise.all([listsNothing(searchRoot, cwd, visible), isExcluded()])).includes(true);
 }
 
-// The closest folder above whose ignore rules decide about `directory`: its repository or a workspace folder.
 async function findRulesRoot(
   fs: IHostFileSystem,
   directory: string,
@@ -298,11 +276,6 @@ async function findRulesRoot(
   }
 }
 
-/**
- * Globs that list the files of one folder and only if the ignore rules let ripgrep reach it: they match
- * the contents but not the folder itself. The negative ones keep ripgrep out of the folders beside the
- * path. Naming the path in a positive glob instead would override the ignore rules.
- */
 function onlyDirectoryGlobs(path: string): string[] {
   const globs: string[] = [];
   let parent = '';
@@ -322,7 +295,6 @@ function escapeGlob(text: string): string {
   return text.replace(/[\\*?[\]{}!]/g, '\\$&');
 }
 
-// The last matching --glob wins, so the exclusions have to follow the caller's pattern.
 export function rgFileFilterArgs(filter: RgFileFilter): string[] {
   const { searchRoot, cwd, pattern, includeIgnored, gitignoreWithoutRepository } = filter;
   const args = ['--no-config', '--hidden'];
@@ -351,11 +323,6 @@ function rebasePattern(pattern: string, searchRoot: string, cwd: string): string
   return `${negative ? '!' : ''}${prefix}/${anchored ? body.replace(/^\//, '') : `**/${body}`}`;
 }
 
-/**
- * ripgrep lets a positive --glob bring back files and whole directories that ignore files exclude.
- * Lists what the ignore rules allow and returns the `paths` they exclude, or undefined when that
- * could not be determined.
- */
 export async function findIgnoredPaths(
   processService: IHostProcessService,
   rgPath: string,
@@ -403,15 +370,10 @@ export async function findIgnoredPaths(
   }
   if (run.kind === 'aborted') return undefined;
   if (unseen.size === 0) return unseen;
-  // Every listed path ends with a NUL, so leftover text means that the list was cut short.
   const complete = pending === '' && !run.timedOut && (run.exitCode === 0 || run.exitCode === 1 || describeSkippedPaths(run.stderrText) !== undefined);
   return complete ? unseen : undefined;
 }
 
-/**
- * ripgrep exits with 2 both when it rejects the search and when it searched everything except a few
- * paths it could not read. Returns a bounded description of those paths, or undefined for a rejection.
- */
 export function describeSkippedPaths(stderr: string): string | undefined {
   const lines = stderr.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '');
   const skipped = lines.filter((line) => SKIPPED_PATH_RE.test(line));

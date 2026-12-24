@@ -1858,11 +1858,8 @@ async function normalizeInstallRoot(rootPath: string): Promise<string> {
   return resolved;
 }
 
-// Plugin names cannot contain "~", so "<id>~<suffix>" is never another plugin's folder.
 const MANAGED_COPY_SEPARATOR = '~';
 
-// A plugin's MCP server runs inside the plugin folder, and Windows refuses to move or delete a
-// folder that a running process uses as its working directory.
 function isFolderInUse(error: unknown): boolean {
   if (process.platform !== 'win32') return false;
   const code = (error as NodeJS.ErrnoException).code;
@@ -1882,7 +1879,6 @@ async function removeUnusedManagedCopies(currentRoot: string, id: string): Promi
     if (root === currentRoot) continue;
     const discarded = path.join(managedDir, `${id}${MANAGED_COPY_SEPARATOR}unused-${randomUUID().slice(0, 8)}`);
     try {
-      // Moving first keeps a copy that is still in use whole; a later update removes it.
       await rename(root, discarded);
       await rm(discarded, { recursive: true, force: true });
     } catch {}

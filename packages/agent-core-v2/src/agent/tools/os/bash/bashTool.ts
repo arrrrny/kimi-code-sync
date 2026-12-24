@@ -718,7 +718,6 @@ function shellQuote(s: string): string {
   return `'${s.replaceAll("'", "'\\''")}'`;
 }
 
-// `proc.pid` is Git Bash's launcher there, which ends with this process while the command goes on.
 const KEPT_ON_WINDOWS =
   'The session closed and left this command running. It is no longer tracked. When it is not needed, find its Windows process ID by its port or command line, then stop it with `taskkill //T //F //PID <pid>`.';
 

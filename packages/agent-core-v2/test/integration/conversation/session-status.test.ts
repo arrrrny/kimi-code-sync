@@ -24,12 +24,10 @@ let place: TestHome;
 let sessions: ISessionManager;
 let heard: Map<string, { last: string; lines: string[] }>;
 
-/** Sets the clock to this many minutes past nine. Only the date is faked, so nothing waits for it. */
 const clock = (minute: number) => vi.setSystemTime(NINE + minute * MINUTE);
 
 const minuteOf = (time: number) => Math.floor((time - NINE) / MINUTE);
 
-/** Starts the program over the same folders, as after a restart. */
 function start(): void {
   const { dataDir, home, workspace } = place;
   app = bootstrap(
@@ -40,7 +38,6 @@ function start(): void {
   heard = new Map();
 }
 
-/** Quits in the order the real programs do, which finish what they are still writing. */
 async function quit(): Promise<void> {
   const journals = app?.accessor.get(IAppendLogStore);
   await drainSessionMetadataWrites();
@@ -72,7 +69,6 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-/** The status as the session list words it: on a turn, busy in the background or idle, what it waits for, and how the last turn ended. */
 function worded({ busy, mainTurnActive, pendingInteraction, lastTurnReason }: SessionActivityState): string {
   const waits = pendingInteraction === 'none' ? [] : [`needs ${pendingInteraction}`];
   return [mainTurnActive ? 'turn' : busy ? 'background' : 'idle', ...waits, ...(lastTurnReason === undefined ? [] : [lastTurnReason])].join(', ');
@@ -90,7 +86,6 @@ function watch(session: Session): Session {
   return session;
 }
 
-/** What clients were told since the last look. They hear of every change, and only of changes. */
 function news(session: Session): string[] {
   const log = heard.get(session.id)!;
   const lines = log.lines.splice(0);
@@ -142,7 +137,6 @@ async function saved(sessionId: string): Promise<string> {
   return `${lastTurnReason ?? 'none'} at ${minuteOf(updatedAt)}`;
 }
 
-/** What the folder says about how the last turn ended, and the minute the session was last used. */
 const keeps = (sessionId: string, expected: string) => expect.poll(() => saved(sessionId), WAIT).toBe(expected);
 
 async function edit(sessionId: string, change: (state: SavedState) => void): Promise<void> {
@@ -152,7 +146,6 @@ async function edit(sessionId: string, change: (state: SavedState) => void): Pro
   await writeFile(file, JSON.stringify(state));
 }
 
-/** How a session that nobody opened yet is listed. */
 async function listed(sessionId: string): Promise<string> {
   const { lastTurnReason, updatedAt } = (await app!.accessor.get(ISessionIndex).get(sessionId))!;
   return `${lastTurnReason ?? 'none'} at ${minuteOf(updatedAt)}`;
@@ -161,7 +154,6 @@ async function listed(sessionId: string): Promise<string> {
 const waiting = (session: Session) => interactions.findAll({ resolved: false, tags: { sessionId: session.id } });
 const answer = (session: Session, kind: string, reply: Parameters<typeof interactions.respond>[1]) => interactions.respond(waiting(session).find((one) => one.kind === kind)!.id, reply);
 
-/** A command that runs until the test creates the file. */
 const until = (file: string) => nodeShellCommand(`
   const fs = require('node:fs');
   const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(file)})) { clearInterval(timer); console.log('ready'); } }, 5);`);
@@ -380,7 +372,6 @@ test('undoing a turn takes its outcome off the session list', async ({ model, te
   await ask(session, 'How are you?');
   await sessions.close('undone');
 
-  // The program was killed just after the next message was sent.
   const wire = await fileOf('undone', 'agents/main/wire.jsonl');
   const before = (await readFile(wire, 'utf8')).length;
   await ask(await reopen('undone'), 'Good.');
@@ -420,7 +411,6 @@ test('a reopened session is listed with how its last turn ended, without countin
   expect(status(onlyRefused!)).toBe('idle');
   await quit();
 
-  // Versions before the outcome was kept did not write it, and a killed program can leave one for a turn that has no end.
   for (const id of ['older', 'older failed']) await edit(id, (state) => { delete state.lastTurnReason; });
   const wire = await fileOf('killed', 'agents/main/wire.jsonl');
   const written = await readFile(wire, 'utf8');

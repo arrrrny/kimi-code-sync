@@ -21,7 +21,6 @@ async function start({ dataDir, home, workspace }: TestHome, model: FakeModel, c
   await model.listen();
   await writeKimiConfig(dataDir, { ...fakeModelConfig(model), defaultPermissionMode: 'yolo', ...config });
   app = bootstrap(
-    // Locks belong to a process, and here the one that quits is also the one that starts again.
     { homeDir: dataDir, osHomeDir: home, cwd: workspace, clientIdentity: stubClientIdentity, env: { KIMI_CODE_SESSION_LOCK: '0' } },
     logSeed(resolveLoggingConfig({ homeDir: dataDir, env: {} })),
   ).app;
@@ -37,7 +36,6 @@ async function quit(): Promise<void> {
 
 afterEach(quit);
 
-/** The main conversation of an open session, and what its clients hear from now on. */
 async function conversation(session: Awaited<ReturnType<ISessionManager['resume']>>) {
   const agent = (await ensureMainAgentHandle(session!, { binding: { profile: 'agent' } }))!.accessor;
   const loop = agent.get(IAgentLoopService);
@@ -60,7 +58,6 @@ async function saved({ dataDir }: TestHome): Promise<readonly Facts[]> {
   return (await readFile(join(dataDir, files[0]!), 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as Facts);
 }
 
-/** The messages of each request, without the reminders the engine adds. */
 const sent = (model: FakeModel) => model.requests('main').map(({ view }) => view.messages.filter(({ role, text }) => role !== 'tool' && text !== '' && !text.startsWith('<')).map(({ text }) => text));
 
 test('closing a session or quitting stops what it is doing, and it only goes on with the next message after it is opened again', async ({ model, testHome }) => {

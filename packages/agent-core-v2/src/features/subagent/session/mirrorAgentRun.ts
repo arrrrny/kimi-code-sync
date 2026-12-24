@@ -262,9 +262,7 @@ export async function mirrorAgentRun(
           durationMs,
           outcome.error,
         );
-      } catch {
-        // Once the session has closed, the services this reads are gone. The caller still has to learn how the run ended.
-      }
+      } catch {}
       throw outcome.error;
     }
     const { result } = outcome;

@@ -33,7 +33,6 @@ let session: TestAgentContext;
 let manager: McpConnectionManager;
 let server: FakeMcpHttpServer;
 
-/** What the next program that Bash or Glob starts prints, and the code it exits with. */
 let printed: { readonly stdout: string; readonly exitCode?: number };
 
 beforeEach(async () => {
@@ -41,7 +40,6 @@ beforeEach(async () => {
   home = join(root, 'home');
   work = join(root, 'work');
   await mkdir(work);
-  // Glob uses the search program that Kimi Code installed in its home directory.
   await mkdir(join(home, 'bin'), { recursive: true });
   await writeFile(join(home, 'bin', process.platform === 'win32' ? 'rg.exe' : 'rg'), '');
   vi.stubEnv('KIMI_CODE_HOME', home);
@@ -56,7 +54,6 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-/** Opens a session in `work`. Each entry of `reports` is a tool of the MCP server `docs` with its answer. */
 async function open(reports: Readonly<Record<string, FakeMcpReply>> = {}, ...inputs: TestAgentInput[]): Promise<void> {
   server = await startFakeMcpHttpServer({ tools: Object.entries(reports).map(([name, reply]) => ({ name, reply })) });
   manager = new McpConnectionManager();
@@ -82,7 +79,6 @@ const toolMessages = (): readonly ViewMessage[] => model().requests('main').at(-
 const textOf = (id: string): string => toolMessages().find(({ callId }) => callId === id)!.text.replace(/^Wall time: [\d.]+ seconds\n/, '');
 const kindsOf = (id: string): string[] => toolMessages().find(({ callId }) => callId === id)!.parts.map(({ type }) => type);
 
-/** Sends a message and plays the model's steps. `exported` is what the client answers to a call of Export. */
 async function ask(steps: readonly (ReplyStep | StepFactory)[], exported?: { readonly output: string; readonly isError?: boolean }): Promise<void> {
   model().script(...steps);
   const ended = session.untilTurnEnd();
@@ -93,7 +89,6 @@ async function ask(steps: readonly (ReplyStep | StepFactory)[], exported?: { rea
 
 type ReadArgs = { readonly path: string; readonly max_chars?: number; readonly line_offset?: number; readonly column_offset?: number };
 
-/** Lets the model read a file as the notes of Read tell it to, until no page is left. Returns the text of all pages. */
 async function readToTheEnd(first: ReadArgs): Promise<{ readonly text: string; readonly pages: readonly string[] }> {
   let args: ReadArgs | undefined = first;
   let text = '';
@@ -146,7 +141,6 @@ it('a result that is too long for the conversation is saved, and the model gets 
   expect(basename(dirname(path))).toMatch(/^export-result-/);
   expect(await readFile(path, 'utf8')).toBe(full);
 
-  // The same call again gets a file of its own.
   await ask([call('Export', {}, { id: 'Export_1', invalid: true }), say('Done.')], { output: full, isError: true });
   expect(textOf('Export_1')).toBe(FAILED + replacedBy('Export', 'Export_1', full, savedPath(textOf('Export_1'))));
   expect((await readdir(join(home, TASKS))).filter((name) => name.startsWith('export-result-'))).toHaveLength(2);
@@ -163,7 +157,6 @@ it('a result that is too long for the conversation is saved, and the model gets 
   ].join('\n'));
   expect(await readFile(savedPath(textOf('line')), 'utf8')).toBe(longLine);
 
-  // A command keeps the note that says how it ended.
   for (const [id, exitCode, ending] of [['good', 0, 'Command executed successfully.'], ['bad', 3, 'Command failed with exit code: 3.']] as const) {
     printed = { stdout: full, exitCode };
     await ask([call('Bash', { command: 'build' }, { id }), say('Done.')]);
@@ -213,7 +206,6 @@ it('the model can find every attachment of an MCP result, also when its text is 
   await open({ reports: { content }, longReports: { text, content }, longReport: { text, content: [...content.slice(0, 5), content[0]!, { type: 'image', mimeType: 'image/png', data: PIXEL }] } });
   await ask([report('reports'), report('longReports'), report('longReport'), say('Done.')]);
   const saved = (paths: readonly string[]): Promise<Buffer[]> => Promise.all(paths.map((path) => readFile(path)));
-  // The end of the text may show the last attachments a second time.
   const listed = attachments(textOf('longReport').split('\n[preview: chars [').at(-1)!.split(/\n\n/).at(-1)!);
   expect(await saved(listed)).toEqual([...files.slice(0, 5), Buffer.from(PIXEL, 'base64')]);
   expect(kindsOf('longReport')).toContain('image');
@@ -275,7 +267,6 @@ it('Read follows the limits in the config, and tells the model how to go on', as
   expect(textOf('damaged').length).toBeLessThanOrEqual(1200);
   expect(textOf('backwards')).toContain('column_offset is only supported for forward reads.');
 
-  // Clients do not show the notes for the model, and know which calls read nothing.
   const shown = session.allEvents.filter(({ event }) => event === 'tool.result').map(({ args }) => args as { readonly toolCallId: string; readonly synthetic?: boolean });
   expect(JSON.stringify(shown)).not.toContain('Next Read: ');
   expect(shown.filter(({ synthetic }) => synthetic === true).map(({ toolCallId }) => toolCallId)).toEqual(['backwards']);

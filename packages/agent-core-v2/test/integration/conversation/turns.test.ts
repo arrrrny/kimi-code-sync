@@ -21,7 +21,6 @@ const WAIT = { timeout: TIMEOUTS.wait };
 const model = useTestkitModel();
 let session: TestAgentContext;
 let telemetry: TelemetryRecord[];
-/** What a client of the session is told about its turns, subagents included. */
 let told: ProjectedTurnEvent[];
 
 afterEach(() => session.dispose());
@@ -55,7 +54,6 @@ async function reopen(): Promise<void> {
 type Input = Parameters<TestAgentContext['rpc']['prompt']>[0]['input'];
 const text = (value: string): Input[number] => ({ type: 'text', text: value });
 
-/** Sends a message, plays the steps of the model and waits until the session is idle. Returns the end of the last turn. */
 async function ask(message: string | Input, ...steps: Step[]): Promise<Told<'turn.ended'>> {
   model().script(...steps);
   await session.rpc.prompt({ input: typeof message === 'string' ? [text(message)] : message });
@@ -63,10 +61,8 @@ async function ask(message: string | Input, ...steps: Step[]): Promise<Told<'tur
   return events('turn.ended').at(-1)!;
 }
 
-/** Sends a message that has its own text as its id. */
 const send = (promptId: string) => loop().submit({ role: 'user', content: [text(promptId)], attributes: { promptId, origin: { kind: 'user' } } });
 
-/** Sends a message and waits until the client has seen `part` of the answer, which then stands still. */
 async function untilAnswering(part: string, answer: Extract<Step, { kind: 'reply' }>, message: string): Promise<void> {
   model().script(held(part, answer, 1));
   await session.rpc.prompt({ input: [text(message)] });
@@ -98,7 +94,6 @@ it('a conversation goes on where it stopped after the session is opened again', 
   const rawArguments = '{ "query":  "moon", "limit": 1e3 }';
   const second = await ask('And you?', { ...call('Lookup', { query: 'moon', limit: 1000 }, { id: 'raw', invalid: true, rawArguments }), headers: { 'x-trace-id': 'req-2' } }, say('Fine.'));
   expect(second).toMatchObject({ ...last, turnId: 1, modelSteps: [{ ...by, step: 1, requestId: 'req-2' }, { ...by, step: 2 }] });
-  // The answer came without a request id, so the turn does not show the one of an earlier step.
   expect(second.requestId).toBeUndefined();
   expect(tracked('turn_ended')).toMatchObject([{ turn_id: 0, reason: 'completed', request_id: 'req-1' }, { turn_id: 1, reason: 'completed' }]);
   const { history } = await session.rpc.getContext({});
@@ -193,7 +188,6 @@ it('a turn says why it ended: blocked by the provider, cut off at the limit, wit
   expect(tracked('subagent_created')).toMatchObject([{ turn_id: 4 }]);
 
   const repeated = { reason: 'completed', stopReason: 'repeat_breaker' };
-  // The loop already has a reason to stop, so it stays the reason when the last message is blocked as well.
   expect(await ask('Six', ...Array.from({ length: 12 }, () => bash('ls')), finishWith('filtered', bash('ls')))).toMatchObject(repeated);
   const { interruptReason: _, ...ending } = blocked;
   const ends = await saved('turn.ended');
@@ -319,7 +313,6 @@ it('a call that could not start is not part of the conversation, so the user can
   await open(execEnvServices({ hostFs: files, processRunner: createCommandRunner('the command ran') }));
   const storage = session.get(IFileSystemStorageService);
   const store = storage.write.bind(storage);
-  // Before a file is changed its content is stored, for which the disk has no room.
   const full = vi.spyOn(storage, 'write').mockImplementation(async (scope, key, ...rest) => {
     if (key.startsWith('file-history/')) throw new Error('ENOSPC: no space left on device');
     await store(scope, key, ...rest);
@@ -342,7 +335,6 @@ it('a call that could not start is not part of the conversation, so the user can
   expect((await session.rpc.getContext({})).history.slice(0, 3)).toEqual(history);
 });
 
-/** Commands that each run until the test ends them, in the order in which they start. */
 function longCommands(count = 1) {
   const commands = Array.from({ length: count }, () => ({ running: deferred(), finished: deferred<number>() }));
   const runner = createCommandRunner('the command ran');

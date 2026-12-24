@@ -76,7 +76,6 @@ function leaseUnlessOccupied(locks: ISessionLockService, sessionId: string): Ses
   }
 }
 
-/** Keeps the session lock from the close to the resume, so no other client can take the session in between. */
 export async function reopenSessionById(
   accessor: ServicesAccessor,
   sessionId: string,

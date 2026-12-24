@@ -37,7 +37,6 @@ it.each([
     execEnvServices({
       processRunner: {
         ...pretend,
-        // Hook scripts really run; commands of the Bash tool only pretend to.
         spawn: async (command, args, options) => {
           if (options?.shell === true) return host.spawn(command, args, options);
           commands.push(args!.at(-1)!);

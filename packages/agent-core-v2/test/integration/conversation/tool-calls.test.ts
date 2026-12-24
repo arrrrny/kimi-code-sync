@@ -33,7 +33,6 @@ let session: TestAgentContext;
 let telemetry: TelemetryRecord[];
 let programs: Programs;
 
-/** The programs that Bash starts. Each runs until the test ends it, except `echo`, which prints its words at once. */
 class Programs {
   readonly log: string[] = [];
   private readonly running = new Map<string, (output: string, exitCode: number) => void>();
@@ -96,10 +95,8 @@ async function open({ mode = 'yolo', rules = [], hooks, inputs = [] }: Situation
 }
 
 const rule = (decision: Rules[number]['decision'], pattern: string): Rules[number] => ({ decision, pattern, scope: 'user' });
-/** The model calls Bash. The call is named after its command: `touch one` is `touch_one`. */
 const run = (command: string): ReplyStep => call('Bash', { command }, { id: command.replaceAll(/\W+/g, '_') });
 
-/** Sends a message and plays the model's steps. Returns the end of the turn. */
 async function send(...steps: Step[]): Promise<{ readonly ended: Promise<unknown> }> {
   model().script(...steps);
   const ended = session.untilTurnEnd();
@@ -107,17 +104,14 @@ async function send(...steps: Step[]): Promise<{ readonly ended: Promise<unknown
   return { ended };
 }
 
-/** From now on, the client answers every call of its own tools with `output`. */
 async function clientAnswers(output: Parameters<TestAgentContext['untilToolCall']>[0]['output']): Promise<never> {
   for (;;) await session.untilToolCall({ output, isError: false });
 }
 
-/** The user runs a command of their own, which gives every call that could start now the time to start. */
 async function userCommand(): Promise<string> {
   return (await session.rpc.runShellCommand({ command: 'echo hello' })).stdout;
 }
 
-/** A program that has not started after 200 commands of the user is not going to. */
 async function untilStarted(command: string): Promise<void> {
   for (let round = 0; round < 200 && !programs.log.includes(`start ${command}`); round += 1) await userCommand();
   expect(programs.log).toContain(`start ${command}`);
@@ -130,11 +124,9 @@ async function untilResultOf(id: string): Promise<void> {
   while (!ids('tool.result').includes(id)) await session.once('tool.result');
 }
 
-/** Fields of the telemetry that counts tool calls, one entry for each call of the model. */
 const tracked = (...fields: string[]): unknown[][] => telemetry.filter(({ event, properties }) => event === 'tool_call' && properties?.['tool_call_id'] !== 'shell-command')
   .map(({ properties }) => fields.map((field) => properties?.[field]));
 const FAILED = '<system>ERROR: Tool execution failed.</system>\n';
-/** What each tool call gave back, in the order the model reads it. */
 const results = (): string[] => model().requests('main').at(-1)!.texts('tool').map((text) => text.replace(/^Wall time: [\d.]+ seconds\n/, ''));
 
 it('the calls of one message run in order, except that calls that only read run together', async () => {
@@ -180,7 +172,6 @@ it('the calls of one message run in order, except that calls that only read run 
     'Wall time: 0.000 seconds\ncat c is done\n',
     'notified',
   ]);
-  // The time that a call waited for the calls before it does not count.
   expect(tracked('tool_call_id', 'duration_ms').toSorted()).toEqual([['cat_a', 0], ['cat_b', 0], ['cat_c', 0], ['notify', 0], ['touch_one', 60_000], ['touch_two', 2_000]]);
 
   expect(events('tool.call.started')[0]).toMatchObject({
@@ -205,7 +196,6 @@ it('a call waits while the user decides about an earlier one, and runs whatever 
   expect(programs.log).toEqual([]);
   expect(ids('tool.call.started')).toEqual([]);
 
-  // The commands of the user wait neither for the model nor for each other.
   const own = session.rpc.runShellCommand({ command: 'serve notes' });
   await untilStarted('serve notes');
   expect(await userCommand()).toBe('hello\n');
@@ -332,7 +322,6 @@ it('a command that moves to the background lets the calls after it run', async (
   expect(touched).toBe('touch one is done\n');
   expect(two).toContain('description: Serve.\nstatus: running\n');
 
-  // One background command can be stopped without the other. The model hears about it.
   model().script(say('Noted.'));
   const told = session.untilTurnEnd();
   await session.rpc.stopTask({ taskId });
@@ -387,7 +376,6 @@ it('a call with wrong arguments does not run, and the model learns how to correc
     ['broken', 'comma', 'cut', 'list', 'missing', 'types'].map((id) => [id, 'error', 0]),
   );
 
-  // The client takes the tool away, and brings it back with other parameters.
   await session.rpc.unregisterTool({ name: 'Save' });
   await (await send(save({ value: 1 }, 'gone'), say('Done.'))).ended;
   expect(results().at(-1)).toBe(`${FAILED}Tool "Save" not found`);
@@ -397,7 +385,6 @@ it('a call with wrong arguments does not run, and the model learns how to correc
   expect(results().slice(-2)).toEqual([wrong('Save', "must have required property 'unit'", '{\n  "value": 1\n}'), 'saved']);
 });
 
-/** A hook of the user. `output` is JavaScript for the fields of its answer. */
 const hook = (event: Hooks[number]['event'], matcher: string, output: string): Hooks[number] =>
   ({ event, matcher, command: nodeShellCommand(`console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: '${event}', ${output} } }))`) });
 
@@ -467,7 +454,6 @@ it('MCP tools give the model text, pictures and errors, and are counted for thei
   await (await send(say('Hello.'))).ended;
 
   const use = (name: string, id: string) => call(name, {}, { id, invalid: true });
-  // The names of this server's tools are cut to the length that the provider accepts.
   const cut = model().requests('main')[0]!.view.tools.filter(({ name }) => name.includes(longPlugin.slice(0, 40)));
   await server.disconnect();
   const { ended } = await send({
@@ -501,7 +487,6 @@ it('MCP tools give the model text, pictures and errors, and are counted for thei
     ['silent', 'success', 'local-fs', undefined, 'custom', 'trace-1', 'normal'],
     ['sketch', 'success', undefined, undefined, undefined, 'trace-1', 'normal'],
   ]);
-  // The server forgot the connection, and the client is told that the call waits for a new one.
   expect(events('tool.updated').filter(({ toolCallId }) => toolCallId === 'search').map(({ fields }) => fields)).toContainEqual({ status: 'MCP connection lost — reconnecting…' });
 });
 

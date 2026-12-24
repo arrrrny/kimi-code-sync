@@ -37,7 +37,6 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-/** A script that notes what it was told and then answers. */
 function hook(event: string, answer = '', matcher = '') {
   const command = nodeShellCommand(`
     let text = '';
@@ -57,7 +56,6 @@ function hook(event: string, answer = '', matcher = '') {
 
 const written = async () => (await readdir(notesDir)).filter((name) => name.endsWith('.json')).toSorted();
 
-/** What the scripts were told, once this many have written it down. Scripts that nothing waits for may finish in any order. */
 async function notes(count: number): Promise<Note[]> {
   await expect.poll(async () => (await written()).length, WAIT).toBe(count);
   return Promise.all((await written()).map(async (name) => {
@@ -66,7 +64,6 @@ async function notes(count: number): Promise<Note[]> {
   }));
 }
 
-/** What every script of a session is told. */
 const told = (event: string, cwd: string) => ({ hook_event_name: event, session_id: ID, client_type: 'test_platform', cwd, ran_in: cwd });
 
 const mainAgent = async (session: ISessionScopeHandle | undefined) => (await ensureMainAgentHandle(session!, { binding: { profile: 'agent' } }))!.accessor;

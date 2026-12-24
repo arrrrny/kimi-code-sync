@@ -23,7 +23,6 @@ const WAIT = { timeout: 5_000, interval: 5 };
 const host = new HostProcessService();
 let session: TestAgentContext;
 let dir: string;
-/** Commands the Bash tool ran. */
 let commands: string[];
 let build: ReturnType<typeof deferred<number>>;
 let started: number;
@@ -39,7 +38,6 @@ afterEach(async () => {
   await removeDirectory(dir);
 });
 
-/** A script that notes what it was told and then answers. */
 function hook(event: string, answer = '', matcher?: string): Hook {
   const command = nodeShellCommand(`
     let text = '';
@@ -59,7 +57,6 @@ function hook(event: string, answer = '', matcher?: string): Hook {
 
 const use = (hooks: readonly Hook[]) => session.get(IConfigService).replace('hooks', hooks);
 
-/** Hook scripts really run; commands of the Bash tool only pretend to. */
 async function open(hooks: readonly Hook[], permission: 'auto' | 'manual' = 'auto'): Promise<void> {
   commands = [];
   build = deferred<number>();
@@ -91,7 +88,6 @@ async function open(hooks: readonly Hook[], permission: 'auto' | 'manual' = 'aut
   await session.rpc.setPermission({ mode: permission });
 }
 
-/** What the scripts were told, in the order they were started, once this many have been started and have ended. */
 async function notes(count: number): Promise<Note[]> {
   await vi.waitFor(() => { expect({ started, running: running.size }).toEqual({ started: count, running: 0 }); }, WAIT);
   const files = (await readdir(dir)).filter((name) => name.endsWith('.json')).toSorted((one, other) => Number.parseInt(one, 10) - Number.parseInt(other, 10));
@@ -103,12 +99,10 @@ async function notes(count: number): Promise<Note[]> {
 
 const names = (list: readonly Note[]) => list.map((note) => note['hook_event_name']);
 const only = (list: readonly Note[], ...events: string[]) => list.filter((note) => events.includes(String(note['hook_event_name'])));
-/** What every script of the agent is told. */
 const told = (event: string, title: string, agentId = 'main') => ({
   hook_event_name: event, session_id: 'test-session', session_title: title, client_type: 'test_platform', cwd: dir, ran_in: dir, agent_id: agentId,
 });
 
-/** Waits until the script that was started as this number is at work. */
 const atWork = (run: number) => vi.waitFor(async () => { expect(await readdir(dir)).toContain(`${run}.json`); }, WAIT);
 
 const settled = () => session.get(IAgentLoopService).settled();
@@ -122,7 +116,6 @@ async function ask(text: string, ...steps: Step[]): Promise<void> {
 
 const asked = () => model().requests('main').map(({ userTextsSinceReply }) => userTextsSinceReply);
 const results = () => model().requests('main').at(-1)!.texts('tool');
-/** What people see about hooks. */
 const shown = () => (session.allEvents as readonly { event: string; args: unknown }[])
   .filter(({ event }) => event === 'hook.result')
   .map(({ args }) => { const { hookEvent, content, blocked } = args as Record<string, unknown>; return [hookEvent, content, blocked === true]; });
@@ -159,7 +152,6 @@ it('scripts refuse or rewrite a tool call before anyone is asked, and hear what 
     expect.stringContaining('Deleting is not allowed.'), expect.stringContaining('Never force.'),
     expect.stringMatching(/Checked: the command ran$/), expect.stringContaining('Not yet.'),
   ]);
-  // The last script hears that the cancelled command failed; it is stopped too, sometimes before it can note anything.
   expect(names(all.slice(9, 18))).toEqual(['PermissionResult', 'PostToolUse', 'PreToolUse', 'PreToolUse', 'PermissionRequest', 'PermissionResult', 'PostToolUseFailure', 'PreToolUse', 'PreToolUse']);
   const about = (event: string, command: string) => ({ ...told(event, 'Publish it.'), tool_name: 'Bash', tool_input: { command }, tool_call_id: expect.any(String) });
   const failure = (command: string, message: string) => ({ ...about('PostToolUseFailure', command), error: { code: 'internal', message: expect.stringContaining(message), retryable: false } });
@@ -369,7 +361,6 @@ it('a rule just saved already applies to the next message, the next command and 
   await open([hook('Interrupt')]);
   const read = vi.spyOn(session.get(IPluginService), 'enabledHooks');
   let loading = deferred();
-  /** Saves rules that are ready only when told to, and even then not before a program has run: the plugins are read again. */
   const save = async (...rules: Hook[]) => {
     loading = deferred();
     read.mockImplementationOnce(async () => {

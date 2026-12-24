@@ -26,7 +26,6 @@ async function send(...steps: ScriptedStep[]): Promise<void> {
   await session.rpc.prompt({ input: [{ type: 'text', text: 'Go on.' }] });
 }
 
-/** The calls the client is asked to run, as soon as there are this many. */
 async function calls(count: number) {
   const waiting = () => interactions.findAll({ kind: 'user_tool', resolved: false });
   await expect.poll(() => waiting().length, { timeout: TIMEOUTS.wait }).toBe(count);
@@ -65,7 +64,6 @@ it('subagents and reopened sessions keep the tools of the client', async () => {
   await session.rpc.registerTool(tool('Echo'));
   await session.rpc.unregisterTool({ name: 'Echo' });
   await session.rpc.registerTool(dashboard);
-  // Both agents wait for the client at the same time, and their models chose the same id.
   model().lane('subagent').script(use('Lookup', 'sun', 'same'), use('Echo', 'sun'), say('No sun.'));
   await send(batch(subagent({ description: 'Look', prompt: 'Look for the sun.', run_in_background: true }), use('Lookup', 'moon', 'same')), say('Full moon.'), say('No sun today.'));
   const both = await calls(2);

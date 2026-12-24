@@ -32,7 +32,6 @@ export async function runRgOnce(
   signal: AbortSignal,
   options?: {
     readonly cwd?: string;
-    /** Receives stdout instead of collecting it. Return false to stop the search early. */
     readonly onStdout?: (chunk: Buffer) => boolean;
   },
 ): Promise<RunRgOutcome> {

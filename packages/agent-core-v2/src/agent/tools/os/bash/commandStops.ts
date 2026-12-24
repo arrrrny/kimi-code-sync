@@ -6,7 +6,6 @@ export function trackCommandStop(ended: Promise<void>): void {
   void ended.then(() => pendingCommandStops.delete(ended));
 }
 
-/** Waits until every command that was asked to stop has ended or was force-killed after its grace period. */
 export async function drainCommandStops(): Promise<void> {
   while (pendingCommandStops.size > 0) {
     await Promise.all(pendingCommandStops);

@@ -13,10 +13,8 @@ const WAIT = { timeout: TIMEOUTS.wait };
 const model = useTestkitModel();
 let session: TestAgentContext;
 let telemetry: TelemetryRecord[];
-/** What a client of the session is told about its turns. */
 let told: ProjectedTurnEvent[];
 
-/** Whether the clock stands still while a request waits to be sent again. */
 let waiting: boolean;
 
 beforeEach(() => {
@@ -49,7 +47,6 @@ async function open(...inputs: TestAgentInput[]): Promise<void> {
   });
 }
 
-/** Sends a message, plays the steps of the model and waits until the session is idle. Returns the end of the turn. */
 async function ask(text: string, ...steps: Step[]): Promise<Told<'turn.ended'>> {
   model().script(...steps);
   await session.rpc.prompt({ input: [{ type: 'text', text }] });
@@ -93,7 +90,6 @@ it('a reply that breaks off is asked for again, and nothing of the first half is
   const [saved, ...more] = await savedSteps('step.end');
   expect([saved, more]).toMatchObject([{ uuid: at.stepId, step: 1, finishReason: 'end_turn', usage: { inputOther: 11, output: 5 } }, []]);
   expect(saved!['requestId']).toBeUndefined();
-  // How long the answer took is counted from the attempt that gave it.
   const [part] = await savedSteps('content.part');
   expect(part!['startedAt']).toBeGreaterThanOrEqual(released);
   await ask('Again', say('Hello.'));
@@ -140,7 +136,6 @@ it('what the user already read stays in the conversation when the last attempt b
   const broken = disconnect(withUsage({ input: 11, output: 5 }, say('Second half')), { afterUsage: true });
   const ended = await ask('Hi', streamError({ ...say('First half'), headers: { 'x-trace-id': 'req-first' } }, { status: 429, message: 'Slow down.' }), broken);
   expect(ended).toMatchObject({ reason: 'failed', error: { code: 'provider.connection_error', message: 'terminated' } });
-  // The last attempt broke off without a request id, so the turn does not show the one of the first.
   expect(ended.requestId).toBeUndefined();
   expect(events('turn.step.interrupted')).toMatchObject([{ reason: 'error', message: 'terminated' }]);
   expect(await savedSteps('step.end')).toMatchObject([{ finishReason: 'error', usage: { inputOther: 11, output: 5 } }]);

@@ -21,7 +21,6 @@ import {
 const WAIT = { timeout: TIMEOUTS.wait };
 const model = useTestkitModel();
 let session: TestAgentContext;
-/** How each turn ended, as clients hear it. */
 let ended: unknown[];
 
 async function close(): Promise<void> {
@@ -65,7 +64,6 @@ function heldCommand() {
   return { services, started: started.promise, finish: finish.resolve };
 }
 
-/** Commands named `run-<name>` that end only when told to. */
 function backgroundCommands() {
   const codes = new Map<string, ReturnType<typeof deferred<number>>>();
   const runner = createCommandRunner('');
@@ -375,7 +373,6 @@ it('a message the prompt hook refuses ends once and leaves nothing behind', asyn
   expect((await session.persistedWireRecords()).filter(({ type }) => type === 'turn.prompt').at(-1)).toMatchObject({ turnId: 3, promptId: 'after' });
 });
 
-// Tower mode takes back its inbox notice this way when the user leaves the mode while the model is busy.
 it('a notice taken back before the model saw it is never sent, and one the model saw stays', async () => {
   await open();
   const heard: string[] = [];
@@ -451,7 +448,6 @@ it('images are checked against what the model accepts, also in messages sent int
 });
 
 const inBackground = (name: string, timeout?: number) => bash({ command: `run-${name}`, description: name, run_in_background: true, timeout });
-/** What the model heard about background commands: which one, and how it ended. */
 const heardOf = () => model().requests('main').at(-1)!.texts('user').flatMap((message) => [...message.matchAll(/^(\w+) (completed|failed|killed|timed out)/gm)].map(([, name, status]) => `${name} ${status}`));
 
 it('each finished background command is reported to the model once, and no message is lost over it', async () => {

@@ -24,7 +24,6 @@ const model = useTestkitModel();
 let home: string;
 let session: TestAgentContext;
 
-/** What the next command prints, and the code it exits with after that. */
 let next: { readonly stdout: Readable; readonly exitCode: number };
 
 beforeEach(async () => {
@@ -49,13 +48,11 @@ afterEach(async () => {
   await removeDirectory(home);
 });
 
-/** Runs a command the way a user does who types it after an exclamation mark. The command is its own id. */
 function run(command: string, stdout: string | Readable = '', exitCode = 0) {
   next = { stdout: typeof stdout === 'string' ? Readable.from([stdout]) : stdout, exitCode };
   return session.rpc.runShellCommand({ command, commandId: command });
 }
 
-/** Sends a message and returns everything the model reads with it. */
 async function ask(text: string): Promise<readonly string[]> {
   model().script(say('All right.'));
   const ended = session.untilTurnEnd();
@@ -64,7 +61,6 @@ async function ask(text: string): Promise<readonly string[]> {
   return model().requests('main').at(-1)!.userTextsSinceReply;
 }
 
-/** What a client is told about events of these kinds. */
 const told = (...kinds: string[]): Record<string, unknown>[] => session.allEvents
   .filter(({ type, event }) => type !== '[wire]' && kinds.some((kind) => event.startsWith(kind)))
   .map(({ event, args }) => ({ type: event, ...(args as object) }));
@@ -138,7 +134,6 @@ it('a command whose output can no longer be saved keeps what it printed and says
     return Promise.all(files.map(({ parentPath, name }) => readFile(join(parentPath, name), 'utf8')));
   };
   await expect.poll(() => savedText().catch(() => []), { timeout: TIMEOUTS.wait }).toContain('partial output\n');
-  // The folder with the saved outputs is gone, and nothing can be written in its place.
   await rm(saved, { recursive: true });
   await writeFile(saved, '');
   build.end('more output\n');

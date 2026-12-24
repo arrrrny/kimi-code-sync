@@ -33,7 +33,6 @@ import picomatch from 'picomatch';
 import { create as createTar } from 'tar';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// The commands of these tests are fakes that answer to the bare names, on every system.
 vi.mock('#/environment/programPath', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#/environment/programPath')>()),
   installedProgram: (program: string) => program,

@@ -70,7 +70,6 @@ export class AgentChangeNotifierService extends Disposable implements IAgentChan
     };
   }
 
-  // Dynamic context is delivered by state reminders at step.starting; kept for reload callers.
   async notifyAllChanges(): Promise<void> {}
 
   async seedBeliefs(seed: BeliefsSeed): Promise<void> {

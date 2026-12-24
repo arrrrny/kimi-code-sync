@@ -22,9 +22,7 @@ const host = new HostProcessService();
 let dir: string;
 let session: TestAgentContext;
 let command: { readonly started: ReturnType<typeof deferred<void>>; readonly exit: ReturnType<typeof deferred<number>> };
-/** Scripts started and ended so far. */
 let scripts: { started: number; ended: number };
-/** Scripts with these numbers, counted from 0, begin to work when the test says so. */
 let waiting: Map<number, ReturnType<typeof deferred<void>>>;
 let ended: unknown[];
 
@@ -39,7 +37,6 @@ afterEach(async () => {
   await removeDirectory(dir);
 });
 
-/** A script that notes what it was told and then answers. */
 const hook = (event: string, answer = '', matcher?: string): Hook => ({
   event,
   command: nodeShellCommand(`
@@ -55,7 +52,6 @@ const hook = (event: string, answer = '', matcher?: string): Hook => ({
 
 const noPasswords = () => hook('UserPromptSubmit', `if (/password/.test(said)) { process.stderr.write('No passwords.'); process.exitCode = 2; }`);
 
-/** Hook scripts really run; the commands of the Bash tool end when the test says so. */
 async function open(hooks: readonly Hook[]): Promise<void> {
   command = { started: deferred(), exit: deferred<number>() };
   scripts = { started: 0, ended: 0 };
@@ -96,7 +92,6 @@ async function open(hooks: readonly Hook[]): Promise<void> {
 const loop = () => session.get(IAgentLoopService);
 const input = (text: string) => ({ input: [{ type: 'text' as const, text }] });
 const asked = () => model().requests('main').map(({ userTextsSinceReply }) => userTextsSinceReply);
-/** What the scripts for this event were told, once this many have run. */
 async function told(event: string, count: number): Promise<Record<string, unknown>[]> {
   const read = async () => (await readFile(join(dir, 'notes'), 'utf8')).split('\n').filter(Boolean)
     .map((line) => JSON.parse(line) as Record<string, unknown>).filter((note) => note['hook_event_name'] === event);
@@ -106,7 +101,6 @@ async function told(event: string, count: number): Promise<Record<string, unknow
 const facts = ({ hook_event_name: _event, session_id: _session, session_title: _title, client_type: _client, cwd: _cwd, ...rest }: Record<string, unknown>) => rest;
 const submitted = async (count: number) => (await told('UserPromptSubmit', count))
   .map(({ prompt, is_steer }) => [(prompt as { text: string }[])[0]!.text, is_steer]);
-/** What people see about hooks. */
 const shown = () => session.allEvents.filter(({ event }) => event === 'hook.result')
   .map(({ args }) => { const { content, blocked } = args as { content: string; blocked?: boolean }; return [content, blocked === true]; });
 
@@ -264,7 +258,6 @@ it('a background command cut off by a restart is announced once, when the model 
   await told('Stop', 1);
   const before = session;
   session = await before.resumeFromWire();
-  // Closing a test agent resumes a copy of it to compare the two, and that copy would announce the lost command as well.
   await before.get(IConfigService).replace('hooks', []);
   await before.dispose();
   await session.rpc.prompt(input('Is it built?'));
