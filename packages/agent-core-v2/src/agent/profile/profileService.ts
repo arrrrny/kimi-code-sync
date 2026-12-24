@@ -1070,7 +1070,6 @@ export class AgentProfileService extends Disposable implements IAgentProfileServ
     profile: ResolvedAgentProfile,
     options?: ApplyProfileOptions,
   ): Promise<SystemPromptContext> {
-    // Wait for SessionNotify to inspect the journal before the first profile.bind is written.
     await this.notify.ready;
     const organizationInstructions =
       (await this.sessionSnapshots.get('organizationInstructions')) ?? undefined;

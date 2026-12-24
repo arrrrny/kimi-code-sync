@@ -51,7 +51,6 @@ async function ask(...steps: Step[]): Promise<void> {
   await settled();
 }
 
-/** Also the result of a call after which the turn ended, which no request has carried yet. */
 async function lastToolResult(): Promise<string | undefined> {
   const { history } = await session.rpc.getContext({});
   return history.findLast(({ role }) => role === 'tool')?.content.map((part) => (part.type === 'text' ? part.text : '')).join('');
@@ -144,7 +143,6 @@ describe('a time budget', () => {
   const stopClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'hrtime'] });
   const pass = (seconds: number) => vi.advanceTimersByTime(seconds * 1_000);
 
-  /** Stops the clock and starts a goal that may take ten seconds. */
   async function start(...inputs: TestAgentInput[]): Promise<void> {
     stopClock();
     await open(...inputs);

@@ -17,7 +17,6 @@ const lastResults = (count: number) => model().requests('main').at(-1)!.texts('t
 
 const open = () => openTestAgent(permissionModeServices('auto'), { model: model() });
 
-/** Runs one model step and stops at the next one, before the goal can start another turn. */
 async function afterStep(session: TestAgentContext, step: Step, check: () => Promise<void> | void): Promise<void> {
   model().script(step, held('next', say('Done.')));
   await prompt(session);

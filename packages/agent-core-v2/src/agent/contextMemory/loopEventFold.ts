@@ -105,7 +105,6 @@ export interface LoopEventFold {
 export function recordedToolCall(
   event: Extract<LoopRecordedEvent, { type: 'tool.call' }>,
 ): ToolCall {
-  // Older journals used an empty string for a call with no argument deltas.
   const legacyArgs = event.args === '' ? {} : event.args;
   return {
     type: 'function',
@@ -342,8 +341,6 @@ export function foldLoopEvent(
 }
 
 export function foldBeforeCompaction(state: readonly ContextMessage[]): readonly ContextMessage[] {
-  // A compaction can replace the fold before step.begin drains an interrupted
-  // tool batch. Leave unbuffered steps alone: legacy cuts count the open frame.
   const bound = boundOf(state, false);
   return bound.fold.hasBufferedMessages ? foldSettle(state) : state;
 }

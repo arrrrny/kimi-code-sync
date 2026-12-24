@@ -5,7 +5,6 @@ import { createDecorator, type ServiceIdentifier } from '#/_base/di/instantiatio
 export const BUSINESS_SYSTEM_PROMPT_CONFIG_NAME = 'business_system_prompt';
 export const BUSINESS_SYSTEM_PROMPT_MAX_LENGTH = 3_000;
 
-/** A disabled or blank organization prompt parses to `undefined`. */
 export const businessSystemPromptConfigSchema = z
   .object({
     enabled: z.boolean(),

@@ -17,14 +17,10 @@ export interface RecoveryPoint {
 
 export const MAX_RECOVERY_POINTS = 4;
 
-// Background events can shift a record's index between a nightly run and
-// a one-seed replay. Use the same categories as the sampler for the plan.
 export function recoveryPlanSeed(point: RecoveryPoint): number {
   return point.seed * 8 + (point.kind === 'approval' ? 0 : 3) + Math.min(point.pending, 2);
 }
 
-// Sample before observing any follow-up. An approval can coexist with
-// another call that hasn't returned, so keep the entire prefix.
 export function sampleRecoveryPoints(points: RecoveryPoint[], seed: number, history: readonly WireRecord[], reminders?: ReadonlyMap<number, string>): void {
   if (points.length >= MAX_RECOVERY_POINTS) return;
   const records = history.filter((r) => r['agentId'] === undefined || r['agentId'] === 'main');
@@ -57,8 +53,6 @@ export function sampleRecoveryPoints(points: RecoveryPoint[], seed: number, hist
   }
 }
 
-// Deliberately distinct from markers in the generated history. Count occurrences,
-// not messages: multiple user inputs can be serialized into the same message.
 export function receipts(texts: readonly string[]): string[] {
   return texts.flatMap((text) => text.match(/\[recovery-\d+\]/g) ?? []);
 }
@@ -77,8 +71,6 @@ export interface RecoveryTrace extends Omit<RecoveryPoint, 'records' | 'reminder
   };
 }
 
-// 084: undo removes the steer between two identical injected reminders.
-// Match the exact position and content on both sides of the removed input.
 export function undoReminder(messages: readonly { role: string; text: string }[], removed: string) {
   const index = messages.findLastIndex(m => m.role === 'user' && m.text === removed);
   const before = messages[index - 1];
@@ -95,8 +87,6 @@ export function onlyUndoReminder(
 ): boolean {
   if (!reminders.size || !problems.length) return false;
   return problems.every(problem => requests.some(({ index, lane, body, view }) => {
-    // The Kimi codec checks the original positions. RecordedRequest.view
-    // omits system messages, including the system prompt at the front.
     const raw = (body as { messages?: { role: string }[] } | null)?.messages;
     if (!Array.isArray(raw)) return false;
     const positions = raw.flatMap((m, i) => m.role === 'system' ? [] : [i]);
@@ -122,8 +112,6 @@ export function recoveryProblems(traces: readonly RecoveryTrace[]): string[] {
     .map(row => 'Kimi 会话恢复失败，' + recoveryDetail(row));
 }
 
-// The nightly notifier treats every .json file as a protocol verdict.
-// Archive only the synthetic actions and receipts, never the wire history.
 export function recoveryNotes(traces: readonly RecoveryTrace[], testFile: string, resultsDir?: string): string[] {
   if (!traces.length) return ['会话恢复探索未遇到可回放的交互记录。'];
   if (resultsDir) {

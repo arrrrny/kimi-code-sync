@@ -14,8 +14,6 @@ test('reopening after compaction keeps the instruction accepted after an interru
     type: 'context.append_message', agentId: 'main', message: { role: 'user', content: input(text) },
   });
 
-  // A previous process stopped while waiting for the user. The next process
-  // accepted the correction and compacted before starting its first step.
   await agent.restore([
     { type: 'metadata', protocol_version: '1.5', min_protocol_version: '1.5', created_at: 0 },
     { type: 'turn.prompt', agentId: 'main', turnId: 0, input: input('Prepare a report.') },

@@ -253,7 +253,6 @@ export class BashTool implements IBashTool {
       stopWhileStarting = context;
     };
     let detached = startsInBackground;
-    // Only a command that writes straight to its output file can outlive this process.
     const keepsRunning = (): boolean =>
       detached && proc.outputFile !== undefined && resolveAgentTaskConfig(this.config)?.keepAliveOnExit === true;
     const leavesRunning = (reason: unknown): boolean =>

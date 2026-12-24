@@ -48,10 +48,8 @@ async function ask(...steps: Step[]): Promise<void> {
   await settled();
 }
 
-/** What reached the model as new user input, request by request. */
 const asked = () => model().requests('main').map(({ userTextsSinceReply }) => userTextsSinceReply.map((text) => (text.startsWith(CONTINUE) ? 'continue' : text)));
 
-/** Goal changes sent to clients. */
 const told = () => (session.allEvents as readonly { event: string; args: unknown }[])
   .filter(({ event }) => event === 'goal.updated')
   .map(({ args }) => args as { snapshot: GoalSnapshot | null; change?: unknown });
@@ -59,7 +57,6 @@ const told = () => (session.allEvents as readonly { event: string; args: unknown
 const goalRecords = async () => (await session.persistedWireRecords()).filter(({ type }) => type.startsWith('goal.'));
 const tracked = () => telemetry.filter(({ event }) => event.startsWith('goal_')).map(({ event, properties }) => [event, properties]);
 
-/** Sends a message and makes the change while the model is still giving the held answer. */
 async function whileAnswering(change: () => Promise<unknown>, step: ScriptedStep, ...rest: Step[]): Promise<void> {
   const name = `answer ${model().requests().length}`;
   model().script(held(name, step), ...rest);
@@ -69,7 +66,6 @@ async function whileAnswering(change: () => Promise<unknown>, step: ScriptedStep
   model().hold(name).release();
 }
 
-/** Runs commands that end only when told to. */
 function heldCommand(output: string) {
   const started = deferred();
   const finish = deferred<number>();
@@ -321,7 +317,6 @@ it('the model resumes a goal when the user asks it to', async () => {
   expect(told().map(({ change }) => change).filter(Boolean)).toMatchObject([{ status: 'paused' }, { status: 'active', actor: 'model' }, { status: 'complete' }]);
 });
 
-/** Starts a goal and stops the model in the turn that follows the user's first message. */
 async function duringContinuation(...rest: Step[]): Promise<void> {
   await open();
   await goals().createGoal({ objective: 'old task' });

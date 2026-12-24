@@ -17,7 +17,6 @@ export type AgentTaskFields = AgentTaskFieldsBase &
         readonly exitCode: number | null;
         readonly stopCode?: string;
         readonly parentToolCallId?: string;
-        /** The session closed without stopping the process. */
         readonly leftRunning?: boolean;
         readonly detachTimeoutMs?: number;
       }

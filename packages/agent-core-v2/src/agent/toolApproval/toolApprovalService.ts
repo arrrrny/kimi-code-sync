@@ -193,7 +193,6 @@ export class AgentToolApprovalService extends Service implements IAgentToolAppro
       throw error;
     }
 
-    // Only actual decisions may update permission rules or reach a policy's approval callback.
     if (response.decision === 'error') {
       recordError(response.error);
       const message = `Tool "${name}" was not run because approval failed.`;
