@@ -232,7 +232,6 @@ export class EnvironmentRegistry {
     this.rememberKillable(leftovers, () => {
       leftovers.signal('SIGKILL');
     });
-    // Let go of a group as soon as it empties, before the system can hand out its id again.
     this.leftoverWatch ??= setInterval(() => {
       for (const entry of this.leftovers) {
         if (!entry.signal(0)) this.forgetLeftovers(entry);

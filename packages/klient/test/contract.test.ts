@@ -66,6 +66,18 @@ describe('provider config contract validation', () => {
       requestDelayInMs: 250,
     });
   });
+
+  it('keeps rotateKeysOnServerErrors through a client round-trip', () => {
+    const parsed = providerConfigSchema.parse({
+      type: 'openai',
+      rotateKeysOnServerErrors: true,
+    });
+
+    expect(parsed).toEqual({
+      type: 'openai',
+      rotateKeysOnServerErrors: true,
+    });
+  });
 });
 
 describe('MCP timeout contract validation', () => {

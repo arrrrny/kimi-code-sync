@@ -36,7 +36,6 @@ async function start(only?: readonly string[]): Promise<void> {
   session.configure({ tools: only, modelCapabilities: CAN_LOAD });
 }
 
-/** Opens a session with MCP servers: the model has to load the tools of `docs`, and has the tools of `crm` from the start. `only` limits the agent to some tools. */
 async function open(tools: { readonly docs?: readonly FakeMcpTool[]; readonly crm?: readonly FakeMcpTool[]; readonly only?: readonly string[] }): Promise<void> {
   manager = new McpConnectionManager();
   servers = {};
@@ -57,7 +56,6 @@ const turnOff = (...disabled: string[]) => session.get(IConfigService).set('tool
 const requests = () => model().requests('main');
 const last = () => requests().at(-1)!;
 
-/** Sends a message, plays the model's steps, and returns what each tool call of the turn gave back. */
 async function ask(...steps: ScriptedStep[]): Promise<string[]> {
   const text = `Request ${requests().length}.`;
   const ended = session.untilTurnEnd();
@@ -81,7 +79,6 @@ const use = (name: string, args: Record<string, unknown> = { text: 'x' }) => cal
 const names = (request: ModelRequest) => request.view.tools.map(({ name }) => name);
 const mcpNames = (request: ModelRequest) => names(request).filter((name) => name.startsWith('mcp__') || name === 'select_tools');
 
-/** What a request says about tools coming and going, one line for each announcement. */
 const announced = (request: ModelRequest) => request.texts('user').flatMap((text) => {
   const blocks = [...text.matchAll(/<tools_(added|removed)>\n([^<]*)\n</g)].map(([, kind, list]) => `${kind!} ${list!.replaceAll('\n', ', ')}`);
   return blocks.length === 0 ? [] : [blocks.join('; ')];
@@ -94,7 +91,6 @@ const updates = (request: ModelRequest) => request.texts('user').flatMap((text) 
 interface Definition { readonly name: string; readonly description: string; readonly parameters: { readonly required: readonly string[] } }
 interface SentMessage { readonly tools?: readonly { readonly function: Definition }[]; readonly unload_tools?: readonly string[] }
 
-/** The definitions a request loads and unloads along the conversation, such as "mcp__docs__write(text): Runs write." or "unload mcp__docs__write". */
 const definitions = (request: ModelRequest) => (request.body as { readonly messages: readonly SentMessage[] }).messages.flatMap(({ tools = [], unload_tools: gone = [] }) => [
   ...tools.map(({ function: { name, description, parameters } }) => `${name}(${parameters.required.join(', ')}): ${description}`),
   ...gone.map((name) => `unload ${name}`),
@@ -562,7 +558,6 @@ interface SavedRecord {
   readonly [field: string]: unknown;
 }
 
-/** Reopens the session after `edit` turned its saved records into what an older version wrote. */
 async function reopen(edit: (records: readonly SavedRecord[]) => readonly object[]): Promise<void> {
   const records = (await session.persistedWireRecords()) as readonly SavedRecord[];
   await session.dispose();
@@ -605,7 +600,6 @@ it('a session saved by an older version keeps its tools, and unloads a changed o
   expect(announced(last())).toEqual(['added mcp__docs__write; removed mcp__docs__write']);
 });
 
-/** Turns the records into those of a version that saved each announcement as text, without a separate list of the tools. */
 const announcedOnly = (records: readonly SavedRecord[], before: string, after?: string): readonly SavedRecord[] => {
   const said = (text: string): SavedRecord => ({
     type: 'context.append_message', agentId: 'main', time: 1,

@@ -152,8 +152,6 @@ async function explore(providers: Providers, exploration: Exploration, ranges: S
     return !found.details.failed;
   }
   await runRequiredSeeds(ranges, coverage, (seed, ops) => check(seed, setups[ops]));
-  // Sample recovery from fresh histories. Fixed PR prefixes would otherwise
-  // occupy the same four slots every night.
   let sequences = 0;
   while (!first && Date.now() < deadline) {
     await check(exploration.firstSeed + sequences, setups.nightly, exploration.recovery);

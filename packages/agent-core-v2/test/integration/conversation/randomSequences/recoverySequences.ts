@@ -14,7 +14,6 @@ interface Branch {
   expected: string[];
 }
 
-// Mirror the generated order so every pair of operations is exercised in both directions.
 function plans(seed: number) {
   const paths = fc.record({
     order: fc.shuffledSubarray([...operations], { minLength: 3, maxLength: 3 }),
@@ -95,7 +94,6 @@ async function exercise(point: RecoveryPoint, pressure: boolean, path: RecoveryT
       const paused = await model.hold(text + i).reached();
       checkInputs(paused.texts('user'), expected);
       if (i === 1) {
-        // A live fork must inherit the first steer but never see the second.
         steps.push('fork during steer');
         await fork(branch);
       }
@@ -167,7 +165,6 @@ async function exercise(point: RecoveryPoint, pressure: boolean, path: RecoveryT
         await send(current, true);
       }
     }
-    // A child can look right on creation and still lose its history when reopened.
     for (const branch of branches) {
       await reopen(branch);
       await send(branch);
@@ -207,8 +204,6 @@ async function exercise(point: RecoveryPoint, pressure: boolean, path: RecoveryT
   return { run, failures };
 }
 
-// The default runs a small, reproducible Kimi sample. Explicit exploration can
-// pair it with a small window; report where pressure actually triggered a summary.
 export async function checkRecoverySequences(maxCommands: number): Promise<number> {
   const first = Number(process.env['RANDOM_SEQUENCES_RECOVERY_START'] ?? '1');
   const count = Number(process.env['RANDOM_SEQUENCES_RECOVERY_COUNT'] ?? '3');

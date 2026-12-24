@@ -3,10 +3,23 @@ import {
   resolveKimiCodeOAuthKey,
   resolveKimiCodeOAuthRef,
 } from '@moonshot-ai/kimi-code-account';
+import { createKimiServices, createModelCatalog } from '@moonshot-ai/testkit/services';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { refreshAllProviderModels, refreshCatalogProviderModels } from '../../../src/tui/utils/refresh-providers';
 import type { KimiConfig } from '@moonshot-ai/kimi-code-sdk';
+
+function serveManagedModels(body: Readonly<Record<string, unknown>>, status = 200): typeof fetch {
+  const services = createKimiServices();
+  services.accountReply('models', { status, body });
+  return services.fetch;
+}
+
+function serveJson(reply: Readonly<Record<string, unknown>>): typeof fetch {
+  const catalog = createModelCatalog();
+  catalog.providers(reply);
+  return catalog.fetch;
+}
 
 type FetchMock = (
   input: Parameters<typeof fetch>[0],
@@ -98,8 +111,7 @@ describe('refreshAllProviderModels', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(`${envBaseUrl}/models`);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer env-access-token');
-      return new Response(
-        JSON.stringify({
+      return serveManagedModels({
           data: [
             {
               id: 'kimi-for-coding',
@@ -107,9 +119,7 @@ describe('refreshAllProviderModels', () => {
               reasoning: { type: 'both' },
             },
           ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -170,8 +180,7 @@ describe('refreshAllProviderModels', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(`${baseUrl}/models`);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer oauth-access-token');
-      return new Response(
-        JSON.stringify({
+      return serveManagedModels({
           data: [
             {
               id: 'kimi-for-coding',
@@ -180,9 +189,7 @@ describe('refreshAllProviderModels', () => {
               display_name: 'Fresh Kimi',
             },
           ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -266,8 +273,7 @@ describe('refreshAllProviderModels', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(registryUrl);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-test-token');
-      return new Response(
-        JSON.stringify({
+      return serveJson({
           [providerId]: {
             id: providerId,
             name: 'Example Chat Completions',
@@ -300,9 +306,7 @@ describe('refreshAllProviderModels', () => {
               },
             },
           },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -375,8 +379,7 @@ describe('refreshAllProviderModels', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(registryUrl);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-test-token');
-      return new Response(
-        JSON.stringify({
+      return serveJson({
           a: {
             id: 'a',
             name: 'Provider A',
@@ -391,9 +394,7 @@ describe('refreshAllProviderModels', () => {
             type: 'openai',
             models: { m1: { id: 'm1' } },
           },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -483,8 +484,7 @@ describe('refreshAllProviderModels', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(registryUrl);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-test-token');
-      return new Response(
-        JSON.stringify({
+      return serveJson({
           a: {
             id: 'a',
             name: 'Provider A',
@@ -492,9 +492,7 @@ describe('refreshAllProviderModels', () => {
             type: 'openai',
             models: { m1: { id: 'm1' } },
           },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -566,8 +564,7 @@ describe('refreshAllProviderModels', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(registryUrl);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-new-token');
-      return new Response(
-        JSON.stringify({
+      return serveJson({
           a: {
             id: 'a',
             name: 'Provider A',
@@ -582,9 +579,7 @@ describe('refreshAllProviderModels', () => {
             type: 'openai',
             models: { m1: { id: 'm1' }, m2: { id: 'm2' } },
           },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -653,8 +648,7 @@ describe('refreshAllProviderModels', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(registryUrl);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-test-token');
-      return new Response(
-        JSON.stringify({
+      return serveJson({
           [providerId]: {
             id: providerId,
             name: 'Example Chat Completions',
@@ -671,9 +665,7 @@ describe('refreshAllProviderModels', () => {
               },
             },
           },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -716,10 +708,7 @@ describe('refreshAllProviderModels', () => {
       telemetry: true,
     } as unknown as KimiConfig);
 
-    const fetchMock = vi.fn<FetchMock>(
-      async () =>
-        new Response(
-          JSON.stringify({
+    const fetchMock = vi.fn<FetchMock>(serveManagedModels({
             data: [
               {
                 id: 'kimi-deep-coder',
@@ -727,10 +716,7 @@ describe('refreshAllProviderModels', () => {
                 reasoning: { type: 'only' },
               },
             ],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
-    );
+          }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshAllProviderModels({
@@ -791,8 +777,7 @@ describe('refreshAllProviderModels', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(`${baseUrl}/models`);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-distributed-key');
-      return new Response(
-        JSON.stringify({
+      return serveManagedModels({
           data: [
             {
               id: 'kimi-for-coding',
@@ -802,9 +787,7 @@ describe('refreshAllProviderModels', () => {
             },
             { id: 'kimi-k2', limit: { context: 131072 } },
           ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -861,12 +844,9 @@ describe('refreshAllProviderModels', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(`${baseUrl}/models`);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-env-key');
-      return new Response(
-        JSON.stringify({
+      return serveManagedModels({
           data: [{ id: 'kimi-for-coding', limit: { context: 262144 }, reasoning: { type: 'both' } }],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -896,12 +876,9 @@ describe('refreshAllProviderModels', () => {
       telemetry: true,
     } as unknown as KimiConfig);
 
-    const fetchMock = vi.fn<FetchMock>(async (input) => {
+    const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe('https://api.managed.example.test/coding/v1/models');
-      return new Response(
-        JSON.stringify({ data: [{ id: 'kimi-for-coding', limit: { context: 262144 } }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+      return serveManagedModels({ data: [{ id: 'kimi-for-coding', limit: { context: 262144 } }] })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -980,8 +957,7 @@ describe('refreshAllProviderModels', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(`${baseUrl}/models`);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-distributed-key');
-      return new Response(
-        JSON.stringify({
+      return serveManagedModels({
           data: [
             {
               id: 'kimi-for-coding',
@@ -990,9 +966,7 @@ describe('refreshAllProviderModels', () => {
               display_name: 'Fresh Kimi',
             },
           ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -1045,13 +1019,7 @@ describe('refreshAllProviderModels', () => {
       telemetry: true,
     } as unknown as KimiConfig);
 
-    const fetchMock = vi.fn<FetchMock>(
-      async () =>
-        new Response(JSON.stringify({ error: { message: 'invalid key' } }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveManagedModels({ error: { message: 'invalid key' } }, 401));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshAllProviderModels({
@@ -1091,13 +1059,7 @@ describe('refreshAllProviderModels', () => {
       telemetry: true,
     } as unknown as KimiConfig);
 
-    const fetchMock = vi.fn<FetchMock>(
-      async () =>
-        new Response(JSON.stringify({ data: [] }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveManagedModels({ data: [] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshAllProviderModels({
@@ -1136,10 +1098,7 @@ describe('refreshAllProviderModels', () => {
       telemetry: true,
     } as unknown as KimiConfig);
 
-    const fetchMock = vi.fn<FetchMock>(
-      async () =>
-        new Response(
-          JSON.stringify({
+    const fetchMock = vi.fn<FetchMock>(serveManagedModels({
             data: [
               {
                 id: 'kimi-for-coding',
@@ -1148,10 +1107,7 @@ describe('refreshAllProviderModels', () => {
                 display_name: 'Fresh Kimi',
               },
             ],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
-    );
+          }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshAllProviderModels({
@@ -1195,10 +1151,9 @@ describe('refreshAllProviderModels', () => {
       telemetry: true,
     } as unknown as KimiConfig);
 
-    const fetchMock = vi.fn<FetchMock>(async (input) => {
+    const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(registryUrl);
-      return new Response(
-        JSON.stringify({
+      return serveJson({
           custom: {
             id: 'custom',
             name: 'Custom',
@@ -1206,9 +1161,7 @@ describe('refreshAllProviderModels', () => {
             type: 'kimi',
             models: { m1: { id: 'm1' } },
           },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -1257,14 +1210,11 @@ describe('refreshCatalogProviderModels', () => {
 
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       if (fetchInputUrl(input) === MODELS_DEV_URL) {
-        return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+        return serveJson({})(input, init);
       }
       expect(fetchInputUrl(input)).toBe(`${baseUrl}/models`);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-zai');
-      return new Response(
-        JSON.stringify({ data: [{ id: 'glm-5.3' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+      return serveJson({ data: [{ id: 'glm-5.3' }] })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -1294,16 +1244,13 @@ describe('refreshCatalogProviderModels', () => {
     } as unknown as KimiConfig);
 
     let providerCalls = 0;
-    const fetchMock = vi.fn<FetchMock>(async (input) => {
+    const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       if (fetchInputUrl(input) === MODELS_DEV_URL) {
-        return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+        return serveJson({})(input, init);
       }
       providerCalls += 1;
       expect(fetchInputUrl(input)).toContain('opencode.ai');
-      return new Response(
-        JSON.stringify({ data: [{ id: 'm' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+      return serveJson({ data: [{ id: 'm' }] })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -1331,10 +1278,9 @@ describe('refreshCatalogProviderModels', () => {
       telemetry: true,
     } as unknown as KimiConfig);
 
-    const fetchMock = vi.fn<FetchMock>(async (input) => {
+    const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       if (fetchInputUrl(input) === MODELS_DEV_URL) {
-        return new Response(
-          JSON.stringify({
+        return serveJson({
             'opencode-go': {
               models: {
                 'deepseek-v4.1-flash': {
@@ -1346,14 +1292,9 @@ describe('refreshCatalogProviderModels', () => {
                 },
               },
             },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
+          })(input, init);
       }
-      return new Response(
-        JSON.stringify({ data: [{ id: 'deepseek-v4.1-flash' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+      return serveJson({ data: [{ id: 'deepseek-v4.1-flash' }] })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -1406,21 +1347,18 @@ describe('refreshCatalogProviderModels', () => {
       telemetry: true,
     } as unknown as KimiConfig);
 
-    const fetchMock = vi.fn<FetchMock>(async (input) => {
+    const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       if (fetchInputUrl(input) === MODELS_DEV_URL) {
-        return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+        return serveJson({})(input, init);
       }
       expect(fetchInputUrl(input)).toBe(`${baseUrl}/models`);
-      return new Response(
-        JSON.stringify({
+      return serveJson({
           object: 'list',
           data: [
             { id: 'glm-5.3-flash', object: 'model', owned_by: 'zstart', context_length: 1000000, max_tokens: 1000000 },
             { id: 'glm-5.3', object: 'model', owned_by: 'zstart', context_length: 1000000, max_tokens: 1000000 },
           ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 

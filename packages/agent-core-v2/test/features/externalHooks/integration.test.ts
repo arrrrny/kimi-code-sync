@@ -94,7 +94,6 @@ import { IAgentToolResultTruncationService } from '#/agent/toolResultTruncation/
 import { IAgentLifecycleService } from '#/session/agentLifecycle/agentLifecycle';
 import { IProviderCatalogService } from '#/features/providerCatalog/catalog/providerCatalogService';
 
-// Hooks run here, so it has to exist: Windows has no /tmp.
 const HOOK_CWD = tmpdir();
 
 function stdinScript(body: string): string {
