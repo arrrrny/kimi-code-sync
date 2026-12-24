@@ -82,6 +82,20 @@ describe('keyRotationRecovery qualification', () => {
     ).toMatchObject({ strategy: 'api_key_rotation' });
   });
 
+  it.each([500, 502, 503, 504, 529])(
+    'proposes on a transient %i when server-error rotation is on',
+    (code) => {
+      expect(
+        keyRotationRecovery.propose(
+          context({
+            error: statusError(code),
+            rotation: controller({ rotateKeys: false, rotateKeysOnServerErrors: true }),
+          }),
+        ),
+      ).toMatchObject({ strategy: 'api_key_rotation', action: NEXT_KEY.keyId });
+    },
+  );
+
   it('proposes on a 401 at the last allowed attempt', () => {
     expect(
       keyRotationRecovery.propose(
