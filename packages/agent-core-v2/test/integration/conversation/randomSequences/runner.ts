@@ -452,8 +452,6 @@ export async function checkSeed<S extends object>(
       try {
         await fc.asyncModelRun(() => ({ model: setup.state(config), real: conversation }), commands);
         fc.pre(conversation.model.requests().length > 0);
-        // finish() sends comparison prompts. Take the prefix before them, and only
-        // release it after the original sequence (including its checks) succeeds.
         if (onHistory) {
           history = await conversation.agent.persistedWireRecords();
           reminders = new Map(conversation.reportedLeftovers);

@@ -10,7 +10,6 @@ export type {
   AgentTaskStatus,
 } from './types';
 
-/** Stop reason for a host that ends its tasks because it is closing the session. */
 export class SessionClosedError extends Error {
   constructor() {
     super('Session closed');

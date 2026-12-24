@@ -64,7 +64,6 @@ export function createMcpTool(
         if (!(error instanceof McpToolOutcomeUnknownError)) throw error;
         signal.throwIfAborted();
         if (options.reconnect && isMcpConnectionClosedError(error.cause)) {
-          // Restore the connection for future calls without masking the lost reply.
           await options.reconnect(signal).catch(() => undefined);
           signal.throwIfAborted();
         }

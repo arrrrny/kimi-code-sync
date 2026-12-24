@@ -653,8 +653,6 @@ function comparePaths(a: string, b: string): number {
   return PATH_COLLATOR.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
 
-// ripgrep searches files in parallel, so their order changes from run to run and
-// `offset` would page through a different list each time. Lines of one file stay in order.
 function sortByPath(
   lines: readonly ParsedGrepLine[],
   mode: GrepMode,
