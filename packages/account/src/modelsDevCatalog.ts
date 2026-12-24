@@ -40,15 +40,6 @@ export interface ModelsDevThinkingLevels {
   readonly defaultEffort?: string;
 }
 
-/**
- * Map a models.dev `reasoning_options` entry to the kimi thinking-level fields.
- * models.dev expresses effort as `{ type: "effort", values: [...] }` where the
- * values include `"none"` (the off level); the kimi config keeps the non-none
- * levels in `supportEfforts`, the off level in `offEffort`, and a default in
- * `defaultEffort`. models.dev gives no explicit default, so the default is the
- * first non-none value. Returns undefined when there is no effort entry with
- * values (nothing to enhance).
- */
 export function thinkingLevelsFromReasoningOptions(
   reasoningOptions: readonly ModelsDevReasoningOption[] | undefined,
 ): ModelsDevThinkingLevels | undefined {
@@ -198,11 +189,6 @@ export function lookupModelsDevModel(
   };
 }
 
-/**
- * Exact-provider lookup with the `:free`/`-free` suffix stripping, but NO
- * cross-provider fallback — used for thinking levels so a model never inherits
- * another provider's reasoning options just because ids collide.
- */
 export function lookupModelsDevModelStrict(
   providerId: string,
   modelId: string,

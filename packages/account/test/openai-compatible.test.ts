@@ -1203,9 +1203,6 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
     vi.unstubAllGlobals();
   });
 
-  // The models.dev kilo entries the real /api.json carries, reduced to the
-  // fields the refresh reads: reasoning + reasoning_options (effort levels,
-  // where "none" is the off level).
   const kiloCatalog = {
     kilo: {
       models: {
@@ -1275,7 +1272,7 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
       'upstage/solar-mini-4-5-free',
       'nvidia/nemotron-3-ultra-550b-a55b:free',
       'kilo-auto/free',
-      'anthropic/claude-opus-4', // paid — removed by freeModelsOnly
+      'anthropic/claude-opus-4',
     ]);
     const result = await refreshProviderCatalog(host, {});
     expect(result.failed).toEqual([]);
@@ -1291,12 +1288,10 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
     expect(ultra?.['offEffort']).toBe('none');
     expect(ultra?.['defaultEffort']).toBe('high');
 
-    // empty reasoning_options → no levels invented
     expect(models['kilo/kilo-auto/free']?.['supportEfforts']).toBeUndefined();
     expect(models['kilo/kilo-auto/free']?.['offEffort']).toBeUndefined();
     expect(models['kilo/kilo-auto/free']?.['defaultEffort']).toBeUndefined();
 
-    // paid model still filtered out by freeModelsOnly
     expect(models['kilo/anthropic/claude-opus-4']).toBeUndefined();
   });
 
@@ -1315,9 +1310,9 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
     const result = await refreshProviderCatalog(host, {});
     expect(result.failed).toEqual([]);
     const mini = (await host.getConfig()).models?.['kilo/upstage/solar-mini-4-5-free'];
-    expect(mini?.['supportEfforts']).toEqual(['low', 'medium', 'high']); // from models.dev
+    expect(mini?.['supportEfforts']).toEqual(['low', 'medium', 'high']);
     expect(mini?.['offEffort']).toBe('none');
-    expect(mini?.['defaultEffort']).toBe('high'); // preserved existing
+    expect(mini?.['defaultEffort']).toBe('high');
   });
 
   it('wiring: preserves existing supportEfforts when models.dev has no reasoning_options', async () => {
@@ -1330,7 +1325,6 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
         supportEfforts: ['low', 'high', 'max'],
       },
     });
-    // catalog has the model but no reasoning_options
     await serveModelsDevCatalog({
       kilo: { models: { 'upstage/solar-mini-4-5-free': { name: 'Solar Mini', reasoning: true } } },
     });
@@ -1338,7 +1332,7 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
     const result = await refreshProviderCatalog(host, {});
     expect(result.failed).toEqual([]);
     const mini = (await host.getConfig()).models?.['kilo/upstage/solar-mini-4-5-free'];
-    expect(mini?.['supportEfforts']).toEqual(['low', 'high', 'max']); // preserved
+    expect(mini?.['supportEfforts']).toEqual(['low', 'high', 'max']);
     expect(mini?.['defaultEffort']).toBeUndefined();
   });
 
@@ -1351,7 +1345,6 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
         capabilities: ['thinking', 'tool_use'],
       },
     });
-    // catalog has effort levels but NO "none" off level
     await serveModelsDevCatalog({
       kilo: {
         models: {
@@ -1367,9 +1360,6 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
     const result = await refreshProviderCatalog(host, {});
     expect(result.failed).toEqual([]);
     const mini = (await host.getConfig()).models?.['kilo/upstage/solar-mini-4-5-free'];
-    // The core rejects a config with supportEfforts and no offEffort once
-    // thinking is disabled (off-needs-offeffort); the partial set must not
-    // be persisted onto the alias.
     expect(mini?.['supportEfforts'] === undefined || mini?.['offEffort'] !== undefined).toBe(true);
     expect(mini?.['supportEfforts']).toBeUndefined();
     expect(mini?.['offEffort']).toBeUndefined();
@@ -1402,15 +1392,14 @@ describe('thinking levels from models.dev reasoning_options (/refresh-catalog ki
     const result = await refreshProviderCatalog(host, {});
     expect(result.failed).toEqual([]);
     const mini = (await host.getConfig()).models?.['kilo/upstage/solar-mini-4-5-free'];
-    expect(mini?.['supportEfforts']).toEqual(['low', 'medium', 'high']); // from catalog
-    expect(mini?.['offEffort']).toBe('max'); // preserved, not overwritten by catalog 'none'
-    expect(mini?.['defaultEffort']).toBe('max'); // preserved
+    expect(mini?.['supportEfforts']).toEqual(['low', 'medium', 'high']);
+    expect(mini?.['offEffort']).toBe('max');
+    expect(mini?.['defaultEffort']).toBe('max');
   });
 });
 
 describe('lookupModelsDevModelStrict — no cross-provider fallback', () => {
   it('returns the exact provider levels and never falls back to another provider', async () => {
-    // Same model id under two providers with DIFFERENT reasoning_options.
     await serveModelsDevCatalog({
       alpha: {
         models: {
@@ -1435,15 +1424,13 @@ describe('lookupModelsDevModelStrict — no cross-provider fallback', () => {
     const { lookupModelsDevModelStrict } = await import('../src/modelsDevCatalog');
 
     const alpha = lookupModelsDevModelStrict('alpha', 'shared-model');
-    expect(alpha?.supportEfforts).toEqual(['low', 'high']); // alpha's own, not beta's ['high']
+    expect(alpha?.supportEfforts).toEqual(['low', 'high']);
     expect(alpha?.offEffort).toBe('none');
     expect(alpha?.defaultEffort).toBe('low');
 
     const beta = lookupModelsDevModelStrict('beta', 'shared-model');
-    expect(beta?.supportEfforts).toEqual(['high']); // beta's own
+    expect(beta?.supportEfforts).toEqual(['high']);
 
-    // A provider that does not carry the model gets nothing — no cross-provider
-    // fallback (the non-strict lookup would fall back; the strict one must not).
     expect(lookupModelsDevModelStrict('gamma', 'shared-model')).toBeUndefined();
   });
 });
