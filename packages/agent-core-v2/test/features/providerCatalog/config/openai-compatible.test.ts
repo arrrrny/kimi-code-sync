@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createModelCatalog } from '@moonshot-ai/testkit/services';
+import { createModelCatalog, serviceError } from '@moonshot-ai/testkit/services';
 
 import type { ManagedKimiOAuthRef } from '@moonshot-ai/kimi-code-account';
 import type { ManagedKimiConfigShape } from '#/features/providerCatalog/config/managedModels';
@@ -8,6 +8,12 @@ import {
   type FetchOpenAIProviderModelsOptions,
 } from '#/features/providerCatalog/config/openai-compatible';
 import { refreshProviderCatalog, refreshProviderModels, type RefreshProviderHost } from '#/features/providerCatalog/config/refreshProviderModels';
+
+function serveJson(reply: Readonly<Record<string, unknown>> | ReturnType<typeof serviceError>): typeof fetch {
+  const catalog = createModelCatalog();
+  catalog.providers(reply);
+  return catalog.fetch;
+}
 
 type FetchMock = (
   input: Parameters<typeof fetch>[0],
@@ -52,12 +58,7 @@ async function serveModelsDevCatalog(reply: Readonly<Record<string, unknown>>): 
 
 describe('fetchOpenAIProviderModels', () => {
   it('normalizes an OpenAI /models payload into model infos', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'gpt-4o' }, { id: 'gpt-4o-mini', object: 'model' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'gpt-4o' }, { id: 'gpt-4o-mini', object: 'model' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
@@ -71,9 +72,7 @@ describe('fetchOpenAIProviderModels', () => {
   });
 
   it('throws on a non-OK response', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response('boom', { status: 500 }),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson(serviceError(500)));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
@@ -82,12 +81,7 @@ describe('fetchOpenAIProviderModels', () => {
   });
 
   it('throws on a malformed payload', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(JSON.stringify({ not: 'data' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ not: 'data' }));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
@@ -96,24 +90,14 @@ describe('fetchOpenAIProviderModels', () => {
   });
 
   it('passes a custom fetch impl through options', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(JSON.stringify({ data: [{ id: 'm1' }] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'm1' }] }));
     const options: FetchOpenAIProviderModelsOptions = { fetchImpl: fetchMock };
     const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', options);
     expect(models.map((m) => m.id)).toEqual(['m1']);
   });
 
   it('uses the provider-supplied context_length when present', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'minimax/minimax-m3:free', context_length: 1048576 }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'minimax/minimax-m3:free', context_length: 1048576 }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
@@ -124,12 +108,7 @@ describe('fetchOpenAIProviderModels', () => {
   });
 
   it('falls back to the default when context_length is absent', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'm1' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'm1' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
@@ -138,12 +117,7 @@ describe('fetchOpenAIProviderModels', () => {
   });
 
   it('prefers context_length over context_window', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'm1', context_window: 200000, context_length: 1048576 }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'm1', context_window: 200000, context_length: 1048576 }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
@@ -152,12 +126,7 @@ describe('fetchOpenAIProviderModels', () => {
   });
 
   it('falls back to the default for non-positive context lengths', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'm1', context_length: 0 }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'm1', context_length: 0 }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
@@ -166,9 +135,7 @@ describe('fetchOpenAIProviderModels', () => {
   });
 
   it('reads the context window from per-modality metadata when absent at the top level', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({
+    const fetchMock = vi.fn<FetchMock>(serveJson({
           data: [
             {
               id: 'ernie-5.5-flash-preview',
@@ -180,10 +147,7 @@ describe('fetchOpenAIProviderModels', () => {
               ],
             },
           ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+        }));
     vi.stubGlobal('fetch', fetchMock);
 
     const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
@@ -193,9 +157,7 @@ describe('fetchOpenAIProviderModels', () => {
   });
 
   it('keeps the top-level context_length ahead of per-modality metadata', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({
+    const fetchMock = vi.fn<FetchMock>(serveJson({
           data: [
             {
               id: 'm1',
@@ -207,10 +169,7 @@ describe('fetchOpenAIProviderModels', () => {
               ],
             },
           ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+        }));
     vi.stubGlobal('fetch', fetchMock);
 
     const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
@@ -219,9 +178,7 @@ describe('fetchOpenAIProviderModels', () => {
   });
 
   it('treats the widest modality window as the text context window', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({
+    const fetchMock = vi.fn<FetchMock>(serveJson({
           data: [
             {
               id: 'multi',
@@ -237,10 +194,7 @@ describe('fetchOpenAIProviderModels', () => {
               ],
             },
           ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+        }));
     vi.stubGlobal('fetch', fetchMock);
 
     const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
@@ -250,9 +204,7 @@ describe('fetchOpenAIProviderModels', () => {
   });
 
   it('derives reportedMaxOutputSize from a completion cap, ignoring a context echo', async () => {
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({
+    const fetchMock = vi.fn<FetchMock>(serveJson({
           data: [
             { id: 'cap-ok', context_length: 200000, max_tokens: 8192 },
             { id: 'cap-echo', context_length: 1000000, max_tokens: 1000000 },
@@ -263,10 +215,7 @@ describe('fetchOpenAIProviderModels', () => {
             },
             { id: 'cap-no-ctx', max_tokens: 4096 },
           ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+        }));
     vi.stubGlobal('fetch', fetchMock);
 
     const models = await fetchOpenAIProviderModels('https://api.example.test/v1', 'sk-test', {});
@@ -290,7 +239,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async () => new Response('[]', { status: 200 }));
+    const fetchMock = vi.fn<FetchMock>();
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshProviderModels(host, { scope: 'all' });
@@ -325,10 +274,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(`${baseUrl}/models`);
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-test-token');
-      return new Response(
-        JSON.stringify({ data: [{ id: 'new-model' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+      return serveJson({ data: [{ id: 'new-model' }] })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -365,12 +311,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'glm-5.3' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'glm-5.3' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshProviderCatalog(host, {});
@@ -408,12 +349,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
     };
     await serveModelsDevCatalog(catalog);
 
-    const endpointFetch = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'nemotron-3-ultra-free' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const endpointFetch = vi.fn<FetchMock>(serveJson({ data: [{ id: 'nemotron-3-ultra-free' }] }));
     vi.stubGlobal('fetch', endpointFetch);
 
     const result = await refreshProviderCatalog(host, {});
@@ -443,14 +379,9 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({
+    const fetchMock = vi.fn<FetchMock>(serveJson({
           data: [{ id: 'glm-5.3', context_length: 1000000 }],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+        }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshProviderCatalog(host, {});
@@ -479,36 +410,23 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
     };
     const host = makeRefreshHost(config);
 
-    const catalogFetch = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({
-          zai: {
-            models: {
-              'glm-5.3': {
-                id: 'glm-5.3',
-                name: 'GLM-5.3',
-                limit: { context: 1000000 },
-                tool_call: true,
-                reasoning: true,
-                interleaved: { field: 'reasoning_content' },
-                modalities: { input: ['text'], output: ['text'] },
-              },
-            },
+    await serveModelsDevCatalog({
+      zai: {
+        models: {
+          'glm-5.3': {
+            id: 'glm-5.3',
+            name: 'GLM-5.3',
+            limit: { context: 1000000 },
+            tool_call: true,
+            reasoning: true,
+            interleaved: { field: 'reasoning_content' },
+            modalities: { input: ['text'], output: ['text'] },
           },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
-    vi.stubGlobal('fetch', catalogFetch);
-    const { refreshModelsDevCatalog } = await import('#/features/providerCatalog/config/modelsDevCatalog');
-    await refreshModelsDevCatalog();
+        },
+      },
+    });
 
-    const endpointFetch = vi.fn<FetchMock>(async () =>
-      new Response(JSON.stringify({ data: [{ id: 'glm-5.3' }] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    const endpointFetch = vi.fn<FetchMock>(serveJson({ data: [{ id: 'glm-5.3' }] }));
     vi.stubGlobal('fetch', endpointFetch);
 
     const result = await refreshProviderCatalog(host, {});
@@ -554,12 +472,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
     };
     await serveModelsDevCatalog(catalog);
 
-    const endpointFetch = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'nemotron-3-ultra-free' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const endpointFetch = vi.fn<FetchMock>(serveJson({ data: [{ id: 'nemotron-3-ultra-free' }] }));
     vi.stubGlobal('fetch', endpointFetch);
 
     const result = await refreshProviderCatalog(host, {});
@@ -597,12 +510,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
     };
     await serveModelsDevCatalog(catalog);
 
-    const endpointFetch = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'nemotron-3-ultra-free' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const endpointFetch = vi.fn<FetchMock>(serveJson({ data: [{ id: 'nemotron-3-ultra-free' }] }));
     vi.stubGlobal('fetch', endpointFetch);
 
     const result = await refreshProviderCatalog(host, {});
@@ -649,12 +557,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
     };
     await serveModelsDevCatalog(catalog);
 
-    const endpointFetch = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'nemotron-3-ultra-free' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const endpointFetch = vi.fn<FetchMock>(serveJson({ data: [{ id: 'nemotron-3-ultra-free' }] }));
     vi.stubGlobal('fetch', endpointFetch);
 
     const result = await refreshProviderCatalog(host, {});
@@ -680,12 +583,9 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
     const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe('https://openrouter.ai/api/v1/models');
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-or-test');
-      return new Response(
-        JSON.stringify({
+      return serveJson({
           data: [{ id: 'minimax/minimax-m3:free', context_length: 1048576 }],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+        })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -731,14 +631,9 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
     };
     await serveModelsDevCatalog(catalog);
 
-    const endpointFetch = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({
+    const endpointFetch = vi.fn<FetchMock>(serveJson({
           data: [{ id: 'minimax/minimax-m3:free', name: 'MiniMax M3 (free)' }],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+        }));
     vi.stubGlobal('fetch', endpointFetch);
 
     const result = await refreshProviderCatalog(host, {});
@@ -760,7 +655,7 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async () => new Response('nope', { status: 500 }));
+    const fetchMock = vi.fn<FetchMock>(serveJson(serviceError(500)));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshProviderCatalog(host, {});
@@ -786,12 +681,9 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async (input) => {
+    const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       expect(fetchInputUrl(input)).toBe(`${baseUrl}/models`);
-      return new Response(JSON.stringify({ data: [{ id: 'new-model' }] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return serveJson({ data: [{ id: 'new-model' }] })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -815,13 +707,10 @@ describe('refreshProviderCatalog — OpenAI-compatible on-demand', () => {
     };
     const host = makeRefreshHost(config);
     let calls = 0;
-    const fetchMock = vi.fn<FetchMock>(async (input) => {
+    const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       calls += 1;
       expect(fetchInputUrl(input)).toContain('opencode.ai');
-      return new Response(JSON.stringify({ data: [{ id: 'm' }] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return serveJson({ data: [{ id: 'm' }] })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -843,12 +732,7 @@ describe('refreshProviderCatalog — free_models_only filter', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'anthropic/claude-3.5-sonnet:free' }, { id: 'gpt-4o' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'anthropic/claude-3.5-sonnet:free' }, { id: 'gpt-4o' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshProviderCatalog(host, {});
@@ -866,12 +750,7 @@ describe('refreshProviderCatalog — free_models_only filter', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'gpt-4o' }, { id: 'gpt-4o-mini' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'gpt-4o' }, { id: 'gpt-4o-mini' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshProviderCatalog(host, {});
@@ -889,12 +768,7 @@ describe('refreshProviderCatalog — free_models_only filter', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'gpt-4o' }, { id: 'anthropic/claude-3.5-sonnet:free' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'gpt-4o' }, { id: 'anthropic/claude-3.5-sonnet:free' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshProviderCatalog(host, {});
@@ -915,12 +789,7 @@ describe('refreshProviderCatalog — free_models_only filter', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'gpt-4o' }, { id: 'anthropic/claude-3.5-sonnet:free' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'gpt-4o' }, { id: 'anthropic/claude-3.5-sonnet:free' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshProviderCatalog(host, {});
@@ -942,18 +811,12 @@ describe('refreshProviderCatalog — free_models_only filter', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async (input) => {
+    const fetchMock = vi.fn<FetchMock>(async (input, init) => {
       const url = fetchInputUrl(input);
       if (url.includes('openrouter.ai')) {
-        return new Response(
-          JSON.stringify({ data: [{ id: 'anthropic/claude-3.5-sonnet:free' }, { id: 'gpt-4o' }] }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
+        return serveJson({ data: [{ id: 'anthropic/claude-3.5-sonnet:free' }, { id: 'gpt-4o' }] })(input, init);
       }
-      return new Response(
-        JSON.stringify({ data: [{ id: 'kilo-model' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
+      return serveJson({ data: [{ id: 'kilo-model' }] })(input, init);
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -974,12 +837,7 @@ describe('refreshProviderCatalog — free_models_only filter', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'anthropic/claude-3.5-sonnet:free' }, { id: 'gpt-4o' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'anthropic/claude-3.5-sonnet:free' }, { id: 'gpt-4o' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshProviderCatalog(host, { providerId: 'openrouter' });
@@ -1014,17 +872,12 @@ describe('refreshProviderCatalog — free_models_only filter', () => {
     };
     await serveModelsDevCatalog(catalog);
 
-    const endpointFetch = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({
+    const endpointFetch = vi.fn<FetchMock>(serveJson({
           data: [
             { id: 'anthropic/claude-3.5-sonnet:free' },
             { id: 'gpt-4o' },
           ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+        }));
     vi.stubGlobal('fetch', endpointFetch);
 
     const result = await refreshProviderCatalog(host, {});
@@ -1045,17 +898,9 @@ describe('refreshProviderCatalog — free_models_only filter', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const catalogFetch = vi.fn<FetchMock>(async () => new Response('{}', { status: 200 }));
-    vi.stubGlobal('fetch', catalogFetch);
-    const { refreshModelsDevCatalog } = await import('#/features/providerCatalog/config/modelsDevCatalog');
-    await refreshModelsDevCatalog();
+    await serveModelsDevCatalog({});
 
-    const endpointFetch = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'tencent/hy3:free', name: 'Tencent HY3 Free' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const endpointFetch = vi.fn<FetchMock>(serveJson({ data: [{ id: 'tencent/hy3:free', name: 'Tencent HY3 Free' }] }));
     vi.stubGlobal('fetch', endpointFetch);
 
     const result = await refreshProviderCatalog(host, {});
@@ -1075,12 +920,7 @@ describe('refreshProviderCatalog — free_models_only filter', () => {
       telemetry: true,
     };
     const host = makeRefreshHost(config);
-    const fetchMock = vi.fn<FetchMock>(async () =>
-      new Response(
-        JSON.stringify({ data: [{ id: 'anthropic/claude-3.5-sonnet-free' }, { id: 'gpt-4o' }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    const fetchMock = vi.fn<FetchMock>(serveJson({ data: [{ id: 'anthropic/claude-3.5-sonnet-free' }, { id: 'gpt-4o' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await refreshProviderCatalog(host, {});

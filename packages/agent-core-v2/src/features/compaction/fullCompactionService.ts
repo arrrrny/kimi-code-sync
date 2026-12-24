@@ -977,7 +977,6 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
   }
 
   private propagateBlockingAbort(active: ActiveCompaction, signal: AbortSignal | undefined): void {
-    if (active.trigger === 'auto') return;
     signal?.addEventListener(
       'abort',
       () => {
