@@ -76,11 +76,6 @@ export interface CatalogSnapshot {
   readonly providers: Readonly<Record<string, CatalogProviderEntry>>;
 }
 
-export interface ProviderCatalogStore {
-  load(): Promise<CatalogSnapshot | undefined>;
-  save(snapshot: CatalogSnapshot): Promise<void>;
-}
-
 export type ProviderCatalogEvent =
   | {
       type: 'upsert';
@@ -325,17 +320,6 @@ export interface ProviderCatalog {
   stop(): void;
 }
 
-export function createMemoryProviderCatalogStore(): ProviderCatalogStore {
-  let snapshot: CatalogSnapshot | undefined;
-  return {
-    load: () => Promise.resolve(snapshot),
-    save: (value) => {
-      snapshot = value;
-      return Promise.resolve();
-    },
-  };
-}
-
 function mergeCapability(
   discovered: ModelCapability | undefined,
   override: ModelCapability | undefined,
@@ -465,18 +449,6 @@ function mergeModel(
   return applyModelOverrides(merged, record.overrides);
 }
 
-export async function createProviderCatalog(
-  options: {
-    store?: ProviderCatalogStore;
-    snapshot?: CatalogSnapshot;
-  } = {},
-): Promise<ProviderCatalog> {
-  const loaded = options.snapshot ?? (await options.store?.load());
-  const actor = createActor(createProviderCatalogMachine(), { input: loaded });
-  actor.start();
-  return buildProviderCatalog(actor, options.store);
-}
-
 export function createProviderCatalogSync(
   options: {
     snapshot?: CatalogSnapshot;
@@ -484,19 +456,12 @@ export function createProviderCatalogSync(
 ): ProviderCatalog {
   const actor = createActor(createProviderCatalogMachine(), { input: options.snapshot });
   actor.start();
-  return buildProviderCatalog(actor, undefined);
+  return buildProviderCatalog(actor);
 }
 
 function buildProviderCatalog(
   actor: Actor<ReturnType<typeof createProviderCatalogMachine>>,
-  store: ProviderCatalogStore | undefined,
 ): ProviderCatalog {
-  if (store !== undefined) {
-    actor.on('changed', () => {
-      void store.save(actor.getSnapshot().context.snapshot);
-    });
-  }
-
   const read = (): CatalogSnapshot => actor.getSnapshot().context.snapshot;
 
   return {

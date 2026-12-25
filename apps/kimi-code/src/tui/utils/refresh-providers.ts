@@ -1,5 +1,5 @@
+import { refreshModelsDevCatalog } from '@moonshot-ai/agent-core-v2/features/providerCatalog/config/modelsDevCatalog';
 import {
-  refreshModelsDevCatalog,
   refreshProviderCatalog,
   refreshProviderModels,
   type ProviderChange,
@@ -7,7 +7,7 @@ import {
   type RefreshProviderOptions,
   type RefreshProviderScope,
   type RefreshResult,
-} from '@moonshot-ai/kimi-code-account';
+} from '@moonshot-ai/agent-core-v2/features/providerCatalog/config/refreshProviderModels';
 import type { KimiConfig, KimiConfigPatch, OAuthRef } from '@moonshot-ai/kimi-code-sdk';
 
 export interface RefreshProviderHost {
