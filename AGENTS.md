@@ -350,6 +350,33 @@ steps in order, so it cannot drift from CI — it is not a second copy of the ga
 Edit the workflow and the local run changes with it. Exit 0 means every executed
 step passed.
 
+### Local-gate memory floor (build job)
+
+The `build` job in `.github/workflows/ci.yml` — its `pnpm run build` step runs the
+`apps/kimi-code` prebuild and then the `apps/desktop` web-variant build (`build:web`)
+— needs **≥8 GB RAM**; the `ubuntu-latest` runner has 16 GB. On a sub-8 GB lane
+host (the incident host had 3.9 GiB) it dies after ~633 s with
+`FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed -
+JavaScript heap out of memory` (V8 heap reached ~1.9 GB, exit 134); with several
+workspace builds running concurrently the host was down to ~310 MB free. That is
+a host-memory ceiling, not a code regression — the same build has the headroom on
+a ≥8 GB runner.
+
+Workaround for a sub-8 GB host — serialize the workspace builds and raise the
+Node heap ceiling, then retry the build once, from the repo root after
+`pnpm install`:
+
+```
+NODE_OPTIONS=--max-old-space-size=3072 npm_config_workspace_concurrency=1 pnpm run build
+```
+
+The local gate skips `build` under its default simulated `pull_request` event —
+the job's draft-guard `if:` needs `github.event.pull_request.draft`, which the
+engine can't resolve locally — so the direct build command above is the reliable
+local retry. If that still OOMs, the local fallback stays blocked on that host
+and the merge waits for the Actions queue (this repo is public, so the GitHub
+check is the merge gate).
+
 What it cannot reproduce, and prints on startup instead of guessing:
 
 - **Linux.** CI runs `ubuntu-latest`; this runs on macOS. The step set is the
