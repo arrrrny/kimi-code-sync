@@ -1,9 +1,9 @@
 {
   "chalk-inverse": {
-    "apps/kimi-code/src/tui/components/dialogs/goal-queue-manager.ts": 1
+    "apps/kimi-code/src/tui/utils/multiline-input.ts": 1
   },
   "cursor-marker": {
-    "apps/kimi-code/src/tui/components/dialogs/goal-queue-manager.ts": 1
+    "apps/kimi-code/src/tui/utils/multiline-input.ts": 1
   },
   "fake-cursor-marker": {
     "apps/kimi-code/src/tui/components/dialogs/feedback-input-dialog.ts": 2,
