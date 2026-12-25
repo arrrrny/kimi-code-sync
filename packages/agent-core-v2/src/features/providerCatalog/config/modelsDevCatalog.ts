@@ -1,11 +1,17 @@
 import { isPlainObject as isRecord } from '#/app/config/configPure';
 
+interface ModelsDevReasoningOption {
+  readonly type?: string;
+  readonly values?: readonly string[];
+}
+
 interface ModelsDevModelEntry {
   readonly id?: string;
   readonly name?: string;
   readonly limit?: { readonly context?: number; readonly input?: number; readonly output?: number };
   readonly tool_call?: boolean;
   readonly reasoning?: boolean;
+  readonly reasoning_options?: readonly ModelsDevReasoningOption[];
   readonly status?: string;
   readonly interleaved?: boolean | { readonly field?: string };
   readonly modalities?: { readonly input?: readonly string[]; readonly output?: readonly string[] };
@@ -23,6 +29,33 @@ export interface ModelsDevModelInfo {
   readonly capabilities?: string[];
   readonly context?: number;
   readonly reasoningKey?: string;
+  readonly supportEfforts?: readonly string[];
+  readonly offEffort?: string;
+  readonly defaultEffort?: string;
+}
+
+export interface ModelsDevThinkingLevels {
+  readonly supportEfforts?: readonly string[];
+  readonly offEffort?: string;
+  readonly defaultEffort?: string;
+}
+
+export function thinkingLevelsFromReasoningOptions(
+  reasoningOptions: readonly ModelsDevReasoningOption[] | undefined,
+): ModelsDevThinkingLevels | undefined {
+  if (!Array.isArray(reasoningOptions) || reasoningOptions.length === 0) return undefined;
+  const options: readonly ModelsDevReasoningOption[] = reasoningOptions;
+  const effort = options.find(
+    (o) => o !== null && typeof o === 'object' && o.type === 'effort' && Array.isArray(o.values),
+  );
+  if (effort === undefined) return undefined;
+  const values = (effort.values ?? []).filter((v) => typeof v === 'string' && v.length > 0);
+  if (values.length === 0) return undefined;
+  const levels = values.filter((v) => v !== 'none');
+  return {
+    ...(levels.length > 0 ? { supportEfforts: levels, defaultEffort: levels[0] } : {}),
+    ...(values.includes('none') ? { offEffort: 'none' } : {}),
+  };
 }
 
 const MODELS_DEV_URL = 'https://models.dev/api.json';
@@ -87,11 +120,15 @@ function modelInfoFrom(
   const limit = isRecord(raw['limit']) ? (raw['limit'] as Record<string, unknown>) : undefined;
   const rawContext = limit?.['context'];
   const context = typeof rawContext === 'number' && rawContext > 0 ? rawContext : undefined;
+  const thinking = thinkingLevelsFromReasoningOptions(
+    (raw as ModelsDevModelEntry).reasoning_options,
+  );
   if (
     displayName === undefined &&
     capabilities === undefined &&
     context === undefined &&
-    reasoningKey === undefined
+    reasoningKey === undefined &&
+    thinking === undefined
   ) {
     return undefined;
   }
@@ -100,6 +137,7 @@ function modelInfoFrom(
     ...(capabilities !== undefined ? { capabilities } : {}),
     ...(context !== undefined ? { context } : {}),
     ...(reasoningKey !== undefined ? { reasoningKey } : {}),
+    ...(thinking !== undefined ? thinking : {}),
   };
 }
 
@@ -149,6 +187,15 @@ export function lookupModelsDevModel(
     ...(context !== undefined ? { context } : {}),
     ...(reasoningKey !== undefined ? { reasoningKey } : {}),
   };
+}
+
+export function lookupModelsDevModelStrict(
+  providerId: string,
+  modelId: string,
+): ModelsDevModelInfo | undefined {
+  const catalog = builtInCatalog();
+  if (catalog === undefined) return undefined;
+  return lookupInEntry(entryFor(catalog, providerId), modelId);
 }
 
 export async function refreshModelsDevCatalog(

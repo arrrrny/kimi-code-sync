@@ -9,7 +9,7 @@ import {
   type ManagedKimiOAuthRef,
 } from '@moonshot-ai/kimi-code-account';
 import { MANAGED_KIMI_MODEL_FIELDS, mergeOpenAiCompatibleModelAlias, mergeRefreshedModelAlias } from './model-alias-merge';
-import { lookupModelsDevModel } from './modelsDevCatalog';
+import { lookupModelsDevModel, lookupModelsDevModelStrict } from './modelsDevCatalog';
 import { OPENAI_COMPATIBLE_DEFAULT_CONTEXT } from './openai-compatible';
 import { isPlainObject as isRecord } from '#/app/config/configPure';
 
@@ -112,6 +112,7 @@ export interface ManagedKimiModelAliasOverrides {
   reasoningKey?: string | undefined;
   adaptiveThinking?: boolean | undefined;
   supportEfforts?: readonly string[] | undefined;
+  offEffort?: string | undefined;
   defaultEffort?: string | undefined;
   readonly [key: string]: unknown;
 }
@@ -122,6 +123,7 @@ export interface ManagedKimiModelAlias {
   maxContextSize: number;
   capabilities?: string[] | undefined;
   supportEfforts?: readonly string[] | undefined;
+  offEffort?: string | undefined;
   defaultEffort?: string | undefined;
   displayName?: string | undefined;
   protocol?: ManagedKimiCodeProtocol;
@@ -707,6 +709,29 @@ export function applyOpenAiCompatibleCatalog(
     const existingMaxOutputSize =
       typeof existing['maxOutputSize'] === 'number' ? existing['maxOutputSize'] : undefined;
     const maxOutputSize = model.reportedMaxOutputSize ?? existingMaxOutputSize;
+    const levelsCatalog = lookupModelsDevModelStrict(providerId, model.id);
+    const existingDefaultEffort =
+      typeof existing['defaultEffort'] === 'string' ? existing['defaultEffort'] : undefined;
+    const existingOffEffort =
+      typeof existing['offEffort'] === 'string' ? existing['offEffort'] : undefined;
+    const thinkingFields: Partial<ManagedKimiModelAlias> = {};
+    if (levelsCatalog !== undefined) {
+      const catalogHasLevels =
+        levelsCatalog.supportEfforts !== undefined ||
+        levelsCatalog.offEffort !== undefined ||
+        levelsCatalog.defaultEffort !== undefined;
+      const resolvedOffEffort = existingOffEffort ?? levelsCatalog.offEffort;
+      const resolvedDefaultEffort = existingDefaultEffort ?? levelsCatalog.defaultEffort;
+      if (catalogHasLevels && resolvedOffEffort !== undefined) {
+        if (levelsCatalog.supportEfforts !== undefined) {
+          thinkingFields.supportEfforts = levelsCatalog.supportEfforts;
+        }
+        thinkingFields.offEffort = resolvedOffEffort;
+        if (resolvedDefaultEffort !== undefined) {
+          thinkingFields.defaultEffort = resolvedDefaultEffort;
+        }
+      }
+    }
     const remoteAlias: ManagedKimiModelAlias = {
       provider: providerId,
       model: model.id,
@@ -715,6 +740,7 @@ export function applyOpenAiCompatibleCatalog(
       ...(model.displayName !== undefined ? { displayName: model.displayName } : {}),
       ...(catalog?.capabilities !== undefined ? { capabilities: catalog.capabilities } : {}),
       ...(catalog?.reasoningKey !== undefined ? { reasoningKey: catalog.reasoningKey } : {}),
+      ...thinkingFields,
     };
     existingModels[key] = mergeOpenAiCompatibleModelAlias(existing, remoteAlias);
     const displayName = resolveModelsDevDisplayName(providerId, model.id, model.displayName);

@@ -1038,3 +1038,232 @@ describe('lookupModelsDevModel — provider/model cascade', () => {
     expect(lookupModelsDevModel('opencode-go', 'does-not-exist')).toBeUndefined();
   });
 });
+
+describe('thinking levels from models.dev reasoning_options (/refresh-catalog kilo)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const kiloCatalog = {
+    kilo: {
+      models: {
+        'upstage/solar-mini-4-5-free': {
+          name: 'Solar Mini 4.5',
+          reasoning: true,
+          reasoning_options: [{ type: 'effort', values: ['none', 'low', 'medium', 'high'] }],
+        },
+        'nvidia/nemotron-3-ultra-550b-a55b:free': {
+          name: 'Nemotron 3 Ultra 550B',
+          reasoning: true,
+          reasoning_options: [{ type: 'effort', values: ['none', 'high'] }],
+        },
+        'kilo-auto/free': { name: 'Kilo Auto', reasoning: true, reasoning_options: [] },
+      },
+    },
+  };
+
+  function kiloHost(withExisting?: ManagedKimiConfigShape['models']): ReturnType<typeof makeRefreshHost> {
+    return makeRefreshHost({
+      providers: {
+        kilo: { type: 'openai', baseUrl: 'https://api.kilo.ai/api/gateway', apiKey: 'sk-kilo', freeModelsOnly: true },
+      },
+      models: withExisting ?? {},
+      telemetry: true,
+    });
+  }
+
+  function stubEndpoint(ids: readonly string[]): void {
+    vi.stubGlobal('fetch', vi.fn<FetchMock>(serveJson({ data: ids.map((id) => ({ id })) })));
+  }
+
+  it('pure: maps reasoning_options to supportEfforts/offEffort/defaultEffort', async () => {
+    const { thinkingLevelsFromReasoningOptions } = await import('#/features/providerCatalog/config/modelsDevCatalog');
+    expect(
+      thinkingLevelsFromReasoningOptions([{ type: 'effort', values: ['none', 'low', 'medium', 'high'] }]),
+    ).toEqual({ supportEfforts: ['low', 'medium', 'high'], offEffort: 'none', defaultEffort: 'low' });
+    expect(thinkingLevelsFromReasoningOptions([{ type: 'effort', values: ['none', 'high'] }])).toEqual({
+      supportEfforts: ['high'],
+      offEffort: 'none',
+      defaultEffort: 'high',
+    });
+    expect(thinkingLevelsFromReasoningOptions([{ type: 'effort', values: ['low', 'high'] }])).toEqual({
+      supportEfforts: ['low', 'high'],
+      defaultEffort: 'low',
+    });
+    expect(thinkingLevelsFromReasoningOptions([{ type: 'effort', values: ['none'] }])).toEqual({
+      offEffort: 'none',
+    });
+    expect(thinkingLevelsFromReasoningOptions([{ type: 'other', values: ['x'] }])).toBeUndefined();
+    expect(thinkingLevelsFromReasoningOptions([])).toBeUndefined();
+    expect(thinkingLevelsFromReasoningOptions(undefined)).toBeUndefined();
+  });
+
+  it('wiring: a free kilo refresh gains thinking levels from models.dev reasoning_options', async () => {
+    const host = kiloHost();
+    await serveModelsDevCatalog(kiloCatalog);
+    stubEndpoint([
+      'upstage/solar-mini-4-5-free',
+      'nvidia/nemotron-3-ultra-550b-a55b:free',
+      'kilo-auto/free',
+      'anthropic/claude-opus-4',
+    ]);
+    const result = await refreshProviderCatalog(host, {});
+    expect(result.failed).toEqual([]);
+    const models = (await host.getConfig()).models ?? {};
+
+    const mini = models['kilo/upstage/solar-mini-4-5-free'];
+    expect(mini?.['supportEfforts']).toEqual(['low', 'medium', 'high']);
+    expect(mini?.['offEffort']).toBe('none');
+    expect(mini?.['defaultEffort']).toBe('low');
+
+    const ultra = models['kilo/nvidia/nemotron-3-ultra-550b-a55b:free'];
+    expect(ultra?.['supportEfforts']).toEqual(['high']);
+    expect(ultra?.['offEffort']).toBe('none');
+    expect(ultra?.['defaultEffort']).toBe('high');
+
+    expect(models['kilo/kilo-auto/free']?.['supportEfforts']).toBeUndefined();
+    expect(models['kilo/kilo-auto/free']?.['offEffort']).toBeUndefined();
+    expect(models['kilo/kilo-auto/free']?.['defaultEffort']).toBeUndefined();
+
+    expect(models['kilo/anthropic/claude-opus-4']).toBeUndefined();
+  });
+
+  it('wiring: preserves an existing defaultEffort while adopting levels from models.dev', async () => {
+    const host = kiloHost({
+      'kilo/upstage/solar-mini-4-5-free': {
+        provider: 'kilo',
+        model: 'upstage/solar-mini-4-5-free',
+        maxContextSize: 1000000,
+        capabilities: ['thinking', 'tool_use'],
+        defaultEffort: 'high',
+      },
+    });
+    await serveModelsDevCatalog(kiloCatalog);
+    stubEndpoint(['upstage/solar-mini-4-5-free']);
+    const result = await refreshProviderCatalog(host, {});
+    expect(result.failed).toEqual([]);
+    const mini = (await host.getConfig()).models?.['kilo/upstage/solar-mini-4-5-free'];
+    expect(mini?.['supportEfforts']).toEqual(['low', 'medium', 'high']);
+    expect(mini?.['offEffort']).toBe('none');
+    expect(mini?.['defaultEffort']).toBe('high');
+  });
+
+  it('wiring: preserves existing supportEfforts when models.dev has no reasoning_options', async () => {
+    const host = kiloHost({
+      'kilo/upstage/solar-mini-4-5-free': {
+        provider: 'kilo',
+        model: 'upstage/solar-mini-4-5-free',
+        maxContextSize: 1000000,
+        capabilities: ['thinking', 'tool_use'],
+        supportEfforts: ['low', 'high', 'max'],
+      },
+    });
+    await serveModelsDevCatalog({
+      kilo: { models: { 'upstage/solar-mini-4-5-free': { name: 'Solar Mini', reasoning: true } } },
+    });
+    stubEndpoint(['upstage/solar-mini-4-5-free']);
+    const result = await refreshProviderCatalog(host, {});
+    expect(result.failed).toEqual([]);
+    const mini = (await host.getConfig()).models?.['kilo/upstage/solar-mini-4-5-free'];
+    expect(mini?.['supportEfforts']).toEqual(['low', 'high', 'max']);
+    expect(mini?.['defaultEffort']).toBeUndefined();
+  });
+
+  it('wiring: a no-"none" catalog entry does not persist a partial thinking set (core invariant holds)', async () => {
+    const host = kiloHost({
+      'kilo/upstage/solar-mini-4-5-free': {
+        provider: 'kilo',
+        model: 'upstage/solar-mini-4-5-free',
+        maxContextSize: 1000000,
+        capabilities: ['thinking', 'tool_use'],
+      },
+    });
+    await serveModelsDevCatalog({
+      kilo: {
+        models: {
+          'upstage/solar-mini-4-5-free': {
+            name: 'Solar Mini',
+            reasoning: true,
+            reasoning_options: [{ type: 'effort', values: ['low', 'high'] }],
+          },
+        },
+      },
+    });
+    stubEndpoint(['upstage/solar-mini-4-5-free']);
+    const result = await refreshProviderCatalog(host, {});
+    expect(result.failed).toEqual([]);
+    const mini = (await host.getConfig()).models?.['kilo/upstage/solar-mini-4-5-free'];
+    expect(mini?.['supportEfforts'] === undefined || mini?.['offEffort'] !== undefined).toBe(true);
+    expect(mini?.['supportEfforts']).toBeUndefined();
+    expect(mini?.['offEffort']).toBeUndefined();
+    expect(mini?.['defaultEffort']).toBeUndefined();
+  });
+
+  it('wiring: preserves an existing offEffort and defaultEffort while adopting levels from models.dev', async () => {
+    const host = kiloHost({
+      'kilo/upstage/solar-mini-4-5-free': {
+        provider: 'kilo',
+        model: 'upstage/solar-mini-4-5-free',
+        maxContextSize: 1000000,
+        capabilities: ['thinking', 'tool_use'],
+        offEffort: 'max',
+        defaultEffort: 'max',
+      },
+    });
+    await serveModelsDevCatalog({
+      kilo: {
+        models: {
+          'upstage/solar-mini-4-5-free': {
+            name: 'Solar Mini',
+            reasoning: true,
+            reasoning_options: [{ type: 'effort', values: ['none', 'low', 'medium', 'high'] }],
+          },
+        },
+      },
+    });
+    stubEndpoint(['upstage/solar-mini-4-5-free']);
+    const result = await refreshProviderCatalog(host, {});
+    expect(result.failed).toEqual([]);
+    const mini = (await host.getConfig()).models?.['kilo/upstage/solar-mini-4-5-free'];
+    expect(mini?.['supportEfforts']).toEqual(['low', 'medium', 'high']);
+    expect(mini?.['offEffort']).toBe('max');
+    expect(mini?.['defaultEffort']).toBe('max');
+  });
+});
+
+describe('lookupModelsDevModelStrict — no cross-provider fallback', () => {
+  it('returns the exact provider levels and never falls back to another provider', async () => {
+    await serveModelsDevCatalog({
+      alpha: {
+        models: {
+          'shared-model': {
+            name: 'Alpha Shared',
+            reasoning: true,
+            reasoning_options: [{ type: 'effort', values: ['none', 'low', 'high'] }],
+          },
+        },
+      },
+      beta: {
+        models: {
+          'shared-model': {
+            name: 'Beta Shared',
+            reasoning: true,
+            reasoning_options: [{ type: 'effort', values: ['none', 'high'] }],
+          },
+        },
+      },
+      gamma: { models: { 'unrelated-model': { name: 'Gamma Other' } } },
+    });
+    const { lookupModelsDevModelStrict } = await import('#/features/providerCatalog/config/modelsDevCatalog');
+
+    const alpha = lookupModelsDevModelStrict('alpha', 'shared-model');
+    expect(alpha?.supportEfforts).toEqual(['low', 'high']);
+    expect(alpha?.offEffort).toBe('none');
+    expect(alpha?.defaultEffort).toBe('low');
+
+    const beta = lookupModelsDevModelStrict('beta', 'shared-model');
+    expect(beta?.supportEfforts).toEqual(['high']);
+
+    expect(lookupModelsDevModelStrict('gamma', 'shared-model')).toBeUndefined();
+  });
+});

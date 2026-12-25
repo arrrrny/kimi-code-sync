@@ -98,6 +98,7 @@ packages/agent-core-v2/src/features/providerCatalog/catalog/errors.ts           
 
 # --- /refresh-catalog live models.dev enrichment (OpenAI-compatible providers) ---
 packages/agent-core-v2/src/features/providerCatalog/config/modelsDevCatalog.ts :: lookupModelsDevModel
+packages/agent-core-v2/src/features/providerCatalog/config/modelsDevCatalog.ts :: lookupModelsDevModelStrict
 apps/kimi-code/src/tui/utils/refresh-providers.ts                   :: refreshCatalogProviderModels
 
 # --- auto session titles stay opt-in (privacy default, sync 2026-09-14) ---
