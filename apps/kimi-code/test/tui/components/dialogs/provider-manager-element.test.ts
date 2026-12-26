@@ -203,7 +203,7 @@ describe('ProviderManagerComponent on the new host', () => {
       expect(await copyRows(screen, copies, 'Providers', 'Add New Platform')).toBe(
         [
           'Providers',
-          '↑↓ navigate · D delete · A add key · S set active · R rotate keys · P proxy · Esc cancel',
+'↑↓ navigate · D delete · A add key · S set active · R rotate keys · P proxy · Esc cancel',
           '',
           'corp-test',
           'https://corp.test/v1',
