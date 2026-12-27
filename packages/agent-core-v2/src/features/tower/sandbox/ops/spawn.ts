@@ -612,7 +612,24 @@ export class TowerSpawnOp implements AgentCoreTool<TowerSpawnInput, TowerSpawnPr
       const handle = this.agentLifecycle.handleOf(createdContext.agentId)!;
       const workerLoop = handle.accessor.get(IAgentLoopService);
       const workerData = workerLoop.data();
-      const next = intersectTowerWorkerToolPolicy(this.profile.data(), workerData);
+      const callerLoop = this.agentLifecycle
+        .handleOf(this.callerAgentId)
+        ?.accessor.get(IAgentLoopService);
+      const callerLoopData = callerLoop?.data();
+      const parentPolicy = callerLoopData
+        ? {
+            ...this.profile.data(),
+            activeToolNames:
+              callerLoopData.activeToolNames ?? this.profile.data().activeToolNames,
+            disallowedTools: [
+              ...new Set([
+                ...(this.profile.data().disallowedTools ?? []),
+                ...(callerLoopData.disallowedTools ?? []),
+              ]),
+            ],
+          }
+        : this.profile.data();
+      const next = intersectTowerWorkerToolPolicy(parentPolicy, workerData);
       const disallowedTools = next.disallowedTools;
       const changed: ProfileUpdateData = {};
       if (
