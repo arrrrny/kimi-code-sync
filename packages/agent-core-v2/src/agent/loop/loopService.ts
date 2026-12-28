@@ -550,6 +550,7 @@ export class AgentLoopService extends Disposable implements IAgentLoopService {
       model: record,
       provider,
       providerName: model.providerName,
+      registry: this.providerCatalog.getProviderRegistry(provider.registry),
     });
     if (auth.apiKey === undefined || Object.keys(provider.apiKeys ?? {}).length === 0) {
       return { ...model, endpoint };

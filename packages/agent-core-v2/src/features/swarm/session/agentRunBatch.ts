@@ -40,7 +40,6 @@ export type AgentRunAttemptHandle = {
 };
 
 const INITIAL_LAUNCH_INTERVAL_MS = 700;
-const INITIAL_BURST_LIMIT = 5;
 const RATE_LIMIT_RETRY_BASE_MS = 3000;
 const RATE_LIMIT_RETRY_FACTOR = 2;
 const RATE_LIMIT_CAPACITY_SHRINK_INTERVAL_MS = 2000;
@@ -204,31 +203,6 @@ export class AgentRunBatch<T> {
 
   private scheduleNormalLaunch(): void {
     if (this.finished || this.rateLimitMode || this.controller.signal.aborted) return;
-
-    if (this.maxConcurrency === undefined) {
-      if (this.normalLaunchCount === 0) {
-        this.warmupGateOpen = true;
-        while (
-          !this.finished &&
-          !this.rateLimitMode &&
-          !this.controller.signal.aborted &&
-          this.normalLaunchCount < INITIAL_BURST_LIMIT &&
-          this.pending.length > 0
-        ) {
-          this.startAttempt(this.pending.shift()!);
-          this.normalLaunchCount += 1;
-        }
-      }
-      if (this.pending.length === 0 || this.normalLaunchTimer !== undefined) return;
-      this.normalLaunchTimer = setTimeout(() => {
-        this.normalLaunchTimer = undefined;
-        if (this.finished || this.rateLimitMode || this.pending.length === 0) return;
-        this.startAttempt(this.pending.shift()!);
-        this.normalLaunchCount += 1;
-        this.schedule();
-      }, INITIAL_LAUNCH_INTERVAL_MS);
-      return;
-    }
 
     if (
       this.pending.length > 0 &&
