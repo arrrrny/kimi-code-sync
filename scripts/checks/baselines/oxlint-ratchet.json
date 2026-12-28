@@ -162,7 +162,6 @@
     "apps/desktop/src/renderer/public/boot.js": 32
   },
   "eslint/prefer-const": {
-    ".specify/extensions/spec-stats/scripts/spec-stats.mjs": 2,
     "apps/desktop/src/main/screenshot/screenshot-output.ts": 1,
     "apps/desktop/src/renderer/client/lib/sessionExecutionReadiness.ts": 1,
     "apps/desktop/tests/renderer/browser-live-view.test.ts": 2,
@@ -794,8 +793,6 @@
     "packages/node-sdk/examples/runtime-smoke-helpers.ts": 1
   },
   "typescript/use-unknown-in-catch-callback-variable": {
-    ".specify/extensions/gym/scripts/drop.mjs": 1,
-    ".specify/extensions/gym/scripts/gym-runner.mjs": 1,
     "apps/desktop/src/main/browser/browser-annotations.ts": 2,
     "apps/desktop/src/main/browser/browser-control.ts": 1,
     "apps/desktop/src/main/browser/browser-overlay.ts": 1,
