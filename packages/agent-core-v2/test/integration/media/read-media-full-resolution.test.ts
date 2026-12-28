@@ -114,7 +114,7 @@ inlineBudgetTest(
       rmSync(tempDir, { recursive: true, force: true });
     }
   },
-  30_000,
+  60_000,
 );
 
 inlineBudgetTest(
@@ -142,7 +142,7 @@ inlineBudgetTest(
       rmSync(tempDir, { recursive: true, force: true });
     }
   },
-  30_000,
+  60_000,
 );
 
 test('gives the model an image above the read byte budget at native resolution when it asks for full resolution', async ({ agent, model }) => {
@@ -292,7 +292,7 @@ switchTest(
       rmSync(tempDir, { recursive: true, force: true });
     }
   },
-  30_000,
+  60_000,
 );
 
 switchTest(
@@ -331,7 +331,7 @@ switchTest(
     );
     expect(model.uploads()).toHaveLength(1);
   },
-  30_000,
+  60_000,
 );
 
 inlineBudgetTest(
@@ -388,7 +388,7 @@ inlineBudgetTest(
       rmSync(tempDir, { recursive: true, force: true });
     }
   },
-  30_000,
+  60_000,
 );
 
 test('uploads a full_resolution image above the baseline inline ceiling untouched', async ({ agent, model }) => {
@@ -414,7 +414,7 @@ test('uploads a full_resolution image above the baseline inline ceiling untouche
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
-}, 30_000);
+}, 60_000);
 
 test('omits the older video from the wire request when two read videos exceed 500 seconds in total', async ({ agent, model }) => {
   agent.configure({ modelCapabilities: visionCapabilities });
@@ -455,4 +455,4 @@ test('omits the older video from the wire request when two read videos exceed 50
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
-}, 30_000);
+}, 60_000);

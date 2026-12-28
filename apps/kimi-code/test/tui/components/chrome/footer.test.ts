@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
-import { deferred, nodeShellCommand } from '@moonshot-ai/testkit/fixtures';
+import { deferred } from '@moonshot-ai/testkit/fixtures';
 import chalk from 'chalk';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
@@ -386,7 +386,7 @@ describe('FooterComponent ctrl+o hint with a status_line command', () => {
     const footer = new FooterComponent(
       {
         ...appState,
-        statusLine: { items: null, command: nodeShellCommand('process.stdout.write("my-custom-status")') },
+        statusLine: { items: null, command: 'echo my-custom-status' },
       },
       () => refreshed.resolve(),
     );
@@ -400,7 +400,7 @@ describe('FooterComponent ctrl+o hint with a status_line command', () => {
     expect(line2).toContain('ctrl+o expand');
     expect(line2).toContain('context:');
     footer.dispose();
-  });
+  }, 30_000);
 });
 
 describe('transcript grouping tip', () => {

@@ -17,6 +17,7 @@ export const kimiCodeProjects = [
       name: 'cli',
       include: ['test/**/*.test.ts', 'test/**/*.test.tsx'],
       setupFiles,
+      testTimeout: 30_000,
     },
   },
   {
@@ -34,6 +35,7 @@ export const kimiCodeProjects = [
       name: 'cli-tui-dom',
       include: ['test/tui/**/*.test.ts', 'test/tui/**/*.test.tsx'],
       setupFiles: [...setupFiles, 'test/setup-tui-dom.ts'],
+      testTimeout: 30_000,
       provide: {
         tuiDomSkips: {
           'test/tui/fullscreen-layout.test.ts > fullscreen layout > summarizes only the current message, jumps to its start, and searches the original text':

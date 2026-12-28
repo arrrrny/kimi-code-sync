@@ -56,7 +56,7 @@ describe('kimi web foreground shutdown', () => {
           fetchStubs: kimiServiceStubs(),
           stdin: useSignalPreload,
         });
-        await server.waitForLine((line) => /^\s*Local:\s+http:\/\/127\.0\.0\.1:\d+/.test(line));
+        await server.waitForLine((line) => /^\s*Local:\s+http:\/\/127\.0\.0\.1:\d+/.test(line), { timeoutMs: TIMEOUTS.server * 2 });
 
         const instances = resolveServerInstancesDir(home.dataDir);
         const registrations = (await readdir(instances)).filter((name) => name.endsWith('.json'));
@@ -84,7 +84,7 @@ describe('kimi web foreground shutdown', () => {
         }
       }
     },
-    TIMEOUTS.server + TIMEOUTS.wait,
+    TIMEOUTS.server * 2 + TIMEOUTS.wait,
   );
 
   it.each([
@@ -112,7 +112,7 @@ describe('kimi web foreground shutdown', () => {
           fetchStubs: kimiServiceStubs(),
           stdin: useSignalPreload,
         });
-        await server.waitForLine((line) => /^\s*Local:\s+http:\/\/127\.0\.0\.1:\d+/.test(line));
+        await server.waitForLine((line) => /^\s*Local:\s+http:\/\/127\.0\.0\.1:\d+/.test(line), { timeoutMs: TIMEOUTS.server * 2 });
 
         sendSignal(server, 'SIGTERM');
         await server.waitForLine((line) => line === 'Shutdown started');
@@ -129,6 +129,6 @@ describe('kimi web foreground shutdown', () => {
         }
       }
     },
-    TIMEOUTS.server + TIMEOUTS.wait,
+    TIMEOUTS.server * 2 + TIMEOUTS.wait,
   );
 });

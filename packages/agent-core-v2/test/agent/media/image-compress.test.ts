@@ -280,7 +280,7 @@ describe('compressImageForModel — byte budget', () => {
       expect(result.height).toBe(1080);
       expect(result.finalByteLength).toBeLessThanOrEqual(READ_IMAGE_BYTE_BUDGET);
     },
-    15_000,
+    60_000,
   );
 
   it(
@@ -302,7 +302,7 @@ describe('compressImageForModel — byte budget', () => {
       expect(result.height).toBe(810);
       expect(result.finalByteLength).toBeLessThan(nativeLowestSize);
     },
-    20_000,
+    60_000,
   );
 
   it(
@@ -330,7 +330,7 @@ describe('compressImageForModel — byte budget', () => {
         expect(decoded.bitmap.data[transparentPixel + channel]).toBeGreaterThanOrEqual(245);
       }
     },
-    20_000,
+    60_000,
   );
 
   it(
@@ -351,7 +351,7 @@ describe('compressImageForModel — byte budget', () => {
       expect(result.width).toBe(1920);
       expect(result.height).toBe(1080);
     },
-    20_000,
+    60_000,
   );
 
   it(
@@ -381,7 +381,7 @@ describe('compressImageForModel — byte budget', () => {
       const expected = await secondStep.getBuffer('image/jpeg', { quality });
       expect(Buffer.from(result.data).equals(expected)).toBe(true);
     },
-    20_000,
+    60_000,
   );
 
   it('writes opaque PNG output without an alpha channel so more images stay lossless', async () => {

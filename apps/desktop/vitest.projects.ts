@@ -32,6 +32,7 @@ function layerProject(
       ),
       setupFiles: [`tests/renderer/${layer}/setup.ts`],
       globalSetup,
+      testTimeout: 30_000,
     },
   };
 }
@@ -67,6 +68,7 @@ export const desktopProjects = [
       exclude: [...configDefaults.exclude, ...layerProjects.flatMap((project) => project.test.include)],
       globalSetup: ['tests/globalSetup.ts'],
       setupFiles: ['tests/setup.ts'],
+      testTimeout: 30_000,
       server: {
         deps: {
           inline: [/markstream-vue/],

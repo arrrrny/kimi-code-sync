@@ -282,6 +282,7 @@ if (!process.argv.some((arg) => arg.includes('--probe'))) process.stdin.resume()
 
   it('passes multiplexing options to ssh probes on POSIX hosts and omits them on Windows', () =>
     withFakeSsh('process.exitCode = 1;', async (ssh) => {
+      if (process.platform !== 'win32') vi.stubEnv('TMPDIR', '/tmp');
       const posixBridge = new SshKapBridge({ host: 'dev' }, { sshProgram: ssh, platform: 'darwin' });
       try {
         await posixBridge.probe().catch(() => {});

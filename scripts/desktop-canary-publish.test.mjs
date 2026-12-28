@@ -74,7 +74,7 @@ if (args[0] === 'release' && args[1] === 'upload') {
 process.exit(2);
 `;
   writeFileSync(join(cwd, 'bin/gh'), stub, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${join(cwd, 'bin')}:${process.env.PATH}`, STATE_FILE: stateFile, CANARY_VERSION: version, GITHUB_SHA: sha, GITHUB_REF_NAME: 'main' };
+  const env = { ...process.env, PATH: `${join(cwd, 'bin')}:${process.env.PATH}`, STATE_FILE: stateFile, CANARY_VERSION: version, GITHUB_SHA: sha, GITHUB_REF_NAME: 'main', GITHUB_REPOSITORY: 'MoonshotAI/kimi-code' };
   return { cwd, env, stateFile };
 }
 
