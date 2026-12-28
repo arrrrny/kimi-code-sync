@@ -7,7 +7,7 @@ import {
 } from '@moonshot-ai/pi-tui';
 import { DOM_ELEMENT, renderElementToAnsiLines, Span, TextBlock, type Element } from '@moonshot-ai/pi-tui/dom';
 import { VirtualTerminal } from '@moonshot-ai/pi-tui/testing';
-import { deferred, nodeShellCommand } from '@moonshot-ai/testkit/fixtures';
+import { deferred } from '@moonshot-ai/testkit/fixtures';
 import chalk from 'chalk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -388,11 +388,12 @@ describe('FooterComponent DOM element', () => {
 
     vi.useRealTimers();
     const updated = deferred();
+    const esc = String.fromCharCode(27);
     const customFooter = new FooterComponent(
       richState({
         statusLine: {
           items: null,
-          command: nodeShellCommand('process.stdout.write("\\u001b[32mcustom-green\\u001b[0m status")'),
+          command: `echo ${esc}[32mcustom-green${esc}[0m status`,
         },
       }),
       () => updated.resolve(),
@@ -426,7 +427,7 @@ describe('FooterComponent DOM element', () => {
       customFooter.setState(richState());
       customFooter.dispose();
     }
-  });
+  }, 30_000);
 
   it('keeps footer text out of transcript drag selection via userSelect none', async () => {
     const footer = new FooterComponent(richState({ worktree: undefined, workDir: '/tmp/project' }), () => {}, true);

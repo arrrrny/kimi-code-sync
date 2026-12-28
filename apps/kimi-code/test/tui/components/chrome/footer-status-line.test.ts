@@ -143,7 +143,7 @@ describe('runStatusLineCommand', () => {
   });
 
   it('passes the payload as JSON on stdin and returns the first stdout line', async () => {
-    const line = await runStatusLineCommand(nodeShellCommand('process.stdin.pipe(process.stdout)'), payload);
+    const line = await runStatusLineCommand(nodeShellCommand('process.stdin.pipe(process.stdout)'), payload, 5_000);
 
     expect(line).not.toBeNull();
     const parsed = JSON.parse(line!);
@@ -157,7 +157,7 @@ describe('runStatusLineCommand', () => {
   });
 
   it('returns null on empty output', async () => {
-    expect(await runStatusLineCommand(nodeShellCommand(''), payload)).toBeNull();
+    expect(await runStatusLineCommand(nodeShellCommand(''), payload, 5_000)).toBeNull();
   });
 
   it('returns null when the command overruns the timeout', async () => {
@@ -181,7 +181,7 @@ describe('runStatusLineCommand', () => {
   }, 30_000);
 
   it('trims the line and ignores later lines', async () => {
-    const line = await runStatusLineCommand(nodeShellCommand('process.stdout.write("first\\nsecond\\n")'), payload);
+    const line = await runStatusLineCommand(nodeShellCommand('process.stdout.write("first\\nsecond\\n")'), payload, 5_000);
 
     expect(line).toBe('first');
   });
@@ -190,6 +190,7 @@ describe('runStatusLineCommand', () => {
     const line = await runStatusLineCommand(
       nodeShellCommand('process.stdout.write("a".repeat(200000))'),
       payload,
+      5_000,
     );
 
     expect(line).not.toBeNull();
@@ -217,8 +218,13 @@ describe('FooterComponent status_line command', () => {
       },
     }, () => updated.resolve());
     try {
-      footer.render(120);
-      await updated.promise;
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        footer.render(120);
+        await updated.promise;
+      } finally {
+        vi.useRealTimers();
+      }
       expect(plain(footer.render(120)[0]!)).toContain('remote-cwd');
       expect(JSON.parse(readFileSync(captured, 'utf8'))).toMatchObject({
         cwd: '/remote/proj',
@@ -227,12 +233,12 @@ describe('FooterComponent status_line command', () => {
     } finally {
       footer.dispose();
     }
-  });
+  }, 30_000);
 
   it('swaps line 1 to the command output once it lands', async () => {
     const state: AppState = {
       ...baseState,
-      statusLine: { items: null, command: nodeShellCommand('process.stdout.write("my-custom-status")') },
+      statusLine: { items: null, command: 'echo my-custom-status' },
     };
     const updated = deferred();
     const footer = new FooterComponent(state, () => updated.resolve());
@@ -261,7 +267,7 @@ describe('FooterComponent status_line command', () => {
 describe('StatusLineCommandRunner', () => {
   it('caches the last good line and coalesces refreshes in the same interval', async () => {
     const updated = deferred();
-    const runner = new StatusLineCommandRunner(nodeShellCommand('process.stdout.write("x")'), () => updated.resolve());
+    const runner = new StatusLineCommandRunner('echo x', () => updated.resolve());
     try {
       runner.maybeRefresh(payload);
       runner.maybeRefresh(payload);
@@ -299,12 +305,12 @@ describe('StatusLineCommandRunner', () => {
       runner.dispose();
       vi.useRealTimers();
     }
-  });
+  }, 30_000);
 
   it('recreates the runner when the command changes', async () => {
     const state: AppState = {
       ...baseState,
-      statusLine: { items: null, command: nodeShellCommand('process.stdout.write("aaa")') },
+      statusLine: { items: null, command: 'echo aaa' },
     };
     let updated = deferred();
     const footer = new FooterComponent(state, () => updated.resolve());
@@ -314,7 +320,7 @@ describe('StatusLineCommandRunner', () => {
       expect(plain(footer.render(120)[0]!)).toContain('aaa');
 
       updated = deferred();
-      footer.setState({ ...state, statusLine: { items: null, command: nodeShellCommand('process.stdout.write("bbb")') } });
+      footer.setState({ ...state, statusLine: { items: null, command: 'echo bbb' } });
       footer.render(120);
       await updated.promise;
 

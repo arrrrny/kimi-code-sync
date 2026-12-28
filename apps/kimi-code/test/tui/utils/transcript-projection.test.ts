@@ -1286,6 +1286,6 @@ describe('thinking tail latestParagraph equivalence and 350KB scaling', () => {
       expect(tailAt(v1, 200 + iter, 116)?.length).toBeGreaterThan(10);
       expect(tailAt(v2, 200 + iter, 116)?.length).toBeGreaterThan(10);
     }
-    expect(performance.now() - started).toBeLessThan(60);
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });

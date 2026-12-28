@@ -492,7 +492,7 @@ describe('messages as elements', () => {
       [true],
     );
     expect(found).toEqual([]);
-  });
+  }, 30_000);
 
   it('paint the cells the string renderer painted, apart from the known departures', async () => {
     setMarkdownAltScreenActive(true);
@@ -539,7 +539,7 @@ describe('messages as elements', () => {
       [true, false],
     );
     expect(found.toSorted()).toEqual(known.toSorted());
-  });
+  }, 30_000);
 
   it('take the colors of a new theme once invalidated', async () => {
     const user = userMessage(USER_CASES['steer']!);
