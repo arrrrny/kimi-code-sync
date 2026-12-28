@@ -58,7 +58,7 @@ merged":
 - 只汇报你实际运行过的命令和结果。某项检查没法运行，就写「未验证」和原因；不要把已有的失败写成通过。
 
 - Vitest worker bound: run the full suite with `--maxWorkers=4` (or the repo's
-  pinned `test:ci` / `maxWorkers: 4` config) — never the default all-cores
+  pinned `maxWorkers: 4` config) — never the default all-cores
   fan-out on a shared host (forklift#2773).
 
 **Never merge or close a PR by hand, and never merge one because it "looks
