@@ -269,7 +269,10 @@ describe('WorktreeCreationController', () => {
       const normalized = failed.text().replaceAll(/\n\s+/g, ' ');
       expect(normalized).toContain("✗ Created worktree fix-login, couldn't move session");
       expect(normalized).toContain('Turn is running.');
-      expect(normalized).toContain(`Session stays in ${subDir}. Run /worktree to open fix-login.`);
+      const unspaced = failed.text().replaceAll(/\s+/g, '');
+      expect(unspaced).toContain(
+        `Session stays in ${subDir}. Run /worktree to open fix-login.`.replaceAll(/\s+/g, ''),
+      );
     } finally {
       rmSync(repoDir, { recursive: true, force: true });
     }

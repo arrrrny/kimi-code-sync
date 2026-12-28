@@ -161,7 +161,12 @@ const PANELS: readonly HintedPanel[] = [
   { panel: 'the trust prompt', make: trustPrompt, hint: '↑↓ navigate · Enter select · Esc exit', beside: 3 },
   { panel: 'the start of a goal', make: goalStart, hint: '↑↓ navigate · Enter select · Esc cancel', beside: 3 },
   { panel: 'a dialog with aligned choices', make: cacheHint, hint: '↑↓ navigate · Enter select · Esc cancel', beside: 3 },
-  { panel: 'the providers', make: providerManager, hint: '↑↓ navigate · D delete · Esc cancel', beside: 3 },
+  {
+    panel: 'the providers',
+    make: providerManager,
+    hint: '↑↓ navigate · D delete · A add key · S set active · R rotate keys · P proxy · Esc cancel',
+    beside: 3,
+  },
   { panel: '/undo', make: undoSelector, hint: '↑↓ navigate · Enter select · Esc cancel', beside: 3 },
   {
     panel: 'a choice picker',
@@ -208,7 +213,12 @@ const PANELS: readonly HintedPanel[] = [
     hint: '↑/↓ select · 1/2 choose · ↵ confirm · ctrl+e preview · shift+↑/↓ scroll',
     beside: 4,
   },
-  { panel: 'the queued messages', make: queuePane, hint: '5 queued · ↑ to edit · ctrl-s to steer immediately', beside: 4 },
+  {
+    panel: 'the queued messages',
+    make: queuePane,
+    hint: '5 queued · ↑ to edit · alt-q manage · ctrl-s to steer immediately',
+    beside: 4,
+  },
 ];
 
 const oneSpaced = (text: string): string => text.replaceAll(/\s+/g, ' ');
