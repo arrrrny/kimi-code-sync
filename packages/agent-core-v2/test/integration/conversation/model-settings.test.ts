@@ -1,4 +1,8 @@
 import { say, type ModelRequest } from '@moonshot-ai/testkit/model';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { IAgentLoopService, IConfigService } from '#/index';
@@ -12,6 +16,10 @@ let telemetry: TelemetryRecord[];
 
 afterEach(async () => {
   await session.dispose();
+  if (isolatedCwd !== undefined) {
+    await rm(isolatedCwd, { recursive: true, force: true });
+    isolatedCwd = undefined;
+  }
   vi.unstubAllEnvs();
 });
 
@@ -29,8 +37,11 @@ const MODELS = {
   other: thinker('other', ['low', 'high'], { provider: 'acme' }),
 };
 
+let isolatedCwd: string | undefined;
+
 async function open(config: object = {}): Promise<void> {
   telemetry = [];
+  isolatedCwd = await mkdtemp(join(tmpdir(), 'model-settings-'));
   const file = {
     providers: {
       kimi: { type: 'kimi', apiKey: 'test-key', baseUrl: 'https://api.example.test/v1' },
@@ -39,7 +50,7 @@ async function open(config: object = {}): Promise<void> {
     models: MODELS,
     ...config,
   };
-  session = await openTestAgent(configServices(() => file as never), telemetryServices(recordingTelemetry(telemetry)), { model: model() });
+  session = await openTestAgent(configServices(() => file as never), telemetryServices(recordingTelemetry(telemetry)), { model: model(), cwd: isolatedCwd });
 }
 
 async function ask(): Promise<ModelRequest> {
