@@ -295,3 +295,20 @@ await test('every e2e job that needs gate outputs declares gate in needs', () =>
     if (text.includes('needs.gate.outputs')) assert.ok([job.needs ?? []].flat().includes('gate'), `${id} must declare needs: gate`);
   }
 });
+
+// A scheduled run can execute hours after actions/checkout froze the
+// run-creation SHA. The sync must build on the live origin/master tip and
+// reconcile a master that moves during the job without ever force-pushing
+// (same bug class as arrrrny/zorphy#1426 and arrrrny/herdr#113).
+await test('sync-upstream builds on the live origin/master tip and reconciles a moved master without force', () => {
+  const steps = workflowOf('sync-upstream.yml').jobs.sync.steps;
+  const step = name => steps.find(s => s.name === name);
+  const switchRun = step('Switch to master').run;
+  assert.match(switchRun, /git fetch origin "\+refs\/heads\/master:refs\/remotes\/origin\/master"/);
+  assert.match(switchRun, /git checkout -B master origin\/master/);
+  const pushRun = step('Push').run;
+  assert.match(pushRun, /for attempt in 1 2 3/);
+  assert.match(pushRun, /git fetch origin "\+refs\/heads\/master:refs\/remotes\/origin\/master"/);
+  assert.match(pushRun, /git merge --no-edit origin\/master/);
+  assert.doesNotMatch(pushRun, /git push\s+(?:-f|--force)\b/, 'the reconcile must never force-push');
+});

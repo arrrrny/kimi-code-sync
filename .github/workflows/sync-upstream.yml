@@ -55,8 +55,14 @@ jobs:
       - name: Fetch upstream
         run: git fetch upstream main
 
+      # A scheduled run can wait hours in the queue, and actions/checkout pins
+      # the run-creation SHA, not the tip that is live when the job executes.
+      # Build the sync on the live origin/master tip so the push below
+      # fast-forwards instead of being rejected non-fast-forward.
       - name: Switch to master
-        run: git checkout master || git checkout -b master origin/master || git checkout -b master upstream/main
+        run: |
+          git fetch origin "+refs/heads/master:refs/remotes/origin/master"
+          git checkout -B master origin/master
 
       - name: Check if already up to date
         id: check
@@ -241,7 +247,31 @@ jobs:
             exit 1
           fi
           git remote set-url origin "https://x-access-token:${SYNC_PAT}@github.com/${{ github.repository }}.git"
-          git push origin master
+          if git push origin master; then
+            exit 0
+          fi
+          # master can still move while this job runs (another PR merges after
+          # the tip was fetched). A push from the old tip is rejected
+          # non-fast-forward, so on rejection integrate the new tip and retry.
+          # Never force: a reconcile conflict aborts for manual resolution.
+          for attempt in 1 2 3; do
+            git fetch origin "+refs/heads/master:refs/remotes/origin/master"
+            if git merge-base --is-ancestor origin/master HEAD; then
+              echo "::error::push rejected and master has not moved; this is not a staleness race"
+              exit 1
+            fi
+            echo "master moved during the sync; integrating origin/master (attempt $attempt)"
+            if ! git merge --no-edit origin/master; then
+              git merge --abort
+              echo "::error::master moved during the sync and the reconcile merge conflicted; manual resolution required"
+              exit 1
+            fi
+            if git push origin master; then
+              exit 0
+            fi
+          done
+          echo "::error::push to master kept being rejected after 3 reconcile attempts"
+          exit 1
 
       - name: Open failure issue (catch-all)
         if: failure() && steps.merge.outputs.merge_state != 'conflicts' && steps.verify.outputs.guard_state != 'fail'
