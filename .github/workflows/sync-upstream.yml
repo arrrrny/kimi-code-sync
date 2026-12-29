@@ -25,6 +25,13 @@ permissions:
   contents: write
   issues: write
 
+# One sync at a time: a scheduled run waiting in the queue must not race a
+# manual run — the second push would be rejected non-fast-forward. A queued
+# run supersedes nothing (cancel-in-progress false); it waits its turn.
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
 jobs:
   sync:
     name: Sync upstream to master

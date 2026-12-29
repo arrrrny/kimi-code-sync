@@ -136,13 +136,17 @@ await test('E2E schedules run 04:07 nightly and 13:35/18:35 Beijing time and nev
   assert.deepEqual(beijingTimes, ['04:07', '13:35', '18:35']);
 });
 
-await test('E2E concurrency isolates scheduled runs without cancelling and keeps PR and branch manual cancellation rules', () => {
+await test('E2E scheduled runs share one cancellable group while manual main and notify runs stay isolated', () => {
   const night = e2eConcurrency({ eventName: 'schedule', schedule: '7 20 * * *', runId: 101 });
   const dayA = e2eConcurrency({ eventName: 'schedule', schedule: '35 5 * * *', runId: 102 });
   const dayB = e2eConcurrency({ eventName: 'schedule', schedule: '35 10 * * *', runId: 103 });
   const manualMain = e2eConcurrency({ eventName: 'workflow_dispatch', branch: 'main', runId: 104 });
-  for (const run of [night, dayA, dayB, manualMain]) assert.equal(run.cancels, false);
-  assert.equal(new Set([night, dayA, dayB, manualMain].map(run => run.group)).size, 4);
+  for (const run of [night, dayA, dayB]) {
+    assert.equal(run.cancels, true);
+    assert.equal(run.group, night.group);
+  }
+  assert.equal(manualMain.cancels, false);
+  assert.notEqual(manualMain.group, night.group);
   assert.equal(e2eConcurrency({ eventName: 'push', branch: 'main', runId: 105 }).cancels, false);
 
   const pr = e2eConcurrency({ eventName: 'pull_request', number: 7, branch: 'feature-x', action: 'synchronize', runId: 201 });
