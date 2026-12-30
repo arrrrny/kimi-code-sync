@@ -300,10 +300,6 @@ await test('every e2e job that needs gate outputs declares gate in needs', () =>
   }
 });
 
-// A scheduled run can execute hours after actions/checkout froze the
-// run-creation SHA. The sync must build on the live origin/master tip and
-// reconcile a master that moves during the job without ever force-pushing
-// (same bug class as arrrrny/zorphy#1426 and arrrrny/herdr#113).
 await test('sync-upstream builds on the live origin/master tip and reconciles a moved master without force', () => {
   const steps = workflowOf('sync-upstream.yml').jobs.sync.steps;
   const step = name => steps.find(s => s.name === name);
