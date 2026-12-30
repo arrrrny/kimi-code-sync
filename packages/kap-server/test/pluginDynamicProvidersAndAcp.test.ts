@@ -390,7 +390,7 @@ describe('Plugin dynamic providers (ctx.providers.register) and built-in AcpTurn
         'model = "base-chat-v1"',
         'max_context_size = 128000',
         '',
-      ].join('\n'),
+      ].join('\n') + '\n[prompt_prediction]\nenabled = false\n',
       'utf8',
     );
 
