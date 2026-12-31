@@ -10,9 +10,11 @@ has_workspace_glyph() {
 # Acquire::Retries does not catch. Start over instead: apt keeps what it already
 # downloaded, and a new connection is usually fast again.
 within_limit() {
+  local limit="$1"
+  shift
   local attempt status
   for attempt in 1 2 3; do
-    sudo timeout --kill-after=10 120 "$@" && return 0 || status=$?
+    sudo timeout --kill-after=10 "$limit" "$@" && return 0 || status=$?
     echo "Attempt $attempt of 3 ended with $status: $*" >&2
   done
   return "$status"
@@ -29,9 +31,9 @@ for package in "${packages[@]}"; do
       -o Dir::Etc::sourceparts=-
       -o Acquire::Retries=3
     )
-    within_limit apt-get "${options[@]}" --no-list-cleanup update
-    within_limit apt-get "${options[@]}" install -y --no-upgrade --download-only "${packages[@]}"
-    sudo apt-get "${options[@]}" install -y --no-upgrade "${packages[@]}"
+    within_limit 120 apt-get "${options[@]}" --no-list-cleanup update
+    within_limit 900 apt-get "${options[@]}" install -y --no-upgrade --download-only "${packages[@]}"
+    within_limit 900 sudo apt-get "${options[@]}" install -y --no-upgrade "${packages[@]}"
     break
   fi
 done
