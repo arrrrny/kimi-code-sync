@@ -33,7 +33,7 @@ for package in "${packages[@]}"; do
     )
     within_limit 120 apt-get "${options[@]}" --no-list-cleanup update
     within_limit 900 apt-get "${options[@]}" install -y --no-upgrade --download-only "${packages[@]}"
-    within_limit 900 sudo apt-get "${options[@]}" install -y --no-upgrade "${packages[@]}"
+    sudo apt-get "${options[@]}" install -y --no-upgrade "${packages[@]}"
     break
   fi
 done
