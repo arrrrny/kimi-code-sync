@@ -801,7 +801,13 @@ describe('a model defined by KIMI_MODEL_* variables', () => {
     expect(envWarnings).toEqual([]);
     const model = config.models?.[config.defaultModel ?? ''];
     expect(model).toMatchObject({ model: 'kimi-for-coding', maxContextSize: 262144, capabilities: ['image_in', 'thinking'] });
-    expect(config.providers[model?.provider ?? '']).toEqual({ type: 'kimi', apiKey: 'YOUR_API_KEY', baseUrl: 'https://api.moonshot.ai/v1' });
+    expect(config.providers[model?.provider ?? '']).toEqual({
+      type: 'kimi',
+      apiKey: 'YOUR_API_KEY',
+      apiKeys: { default: { key: 'YOUR_API_KEY', name: 'Default' } },
+      activeApiKeyId: 'default',
+      baseUrl: 'https://api.moonshot.ai/v1',
+    });
   });
 
   it('takes every documented variable', async () => {
@@ -833,7 +839,13 @@ describe('a model defined by KIMI_MODEL_* variables', () => {
       reasoningKey: 'reasoning',
       adaptiveThinking: false,
     });
-    expect(config.providers[model?.provider ?? '']).toEqual({ type: 'anthropic', apiKey: 'YOUR_API_KEY', baseUrl: 'https://api.example.com/v1' });
+    expect(config.providers[model?.provider ?? '']).toEqual({
+      type: 'anthropic',
+      apiKey: 'YOUR_API_KEY',
+      apiKeys: { default: { key: 'YOUR_API_KEY', name: 'Default' } },
+      activeApiKeyId: 'default',
+      baseUrl: 'https://api.example.com/v1',
+    });
     expect(config.thinking).toEqual({ keep: 'all', effort: 'max' });
   });
 

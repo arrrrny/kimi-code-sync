@@ -3,6 +3,7 @@ import type { TUI } from '@moonshot-ai/pi-tui';
 import { Box, DOM_ELEMENT, type DomComponent, type Span, themeColor } from '@moonshot-ai/pi-tui/dom';
 
 import { indented, multiLine, span } from '#/tui/components/dialogs/dialog-elements';
+import { inlineHint } from '#/tui/components/dialogs/key-hints';
 import { STATUS_BULLET } from '#/tui/constant/symbols';
 import { currentTheme } from '#/tui/theme';
 import type { ColorToken } from '#/tui/theme';
@@ -61,13 +62,13 @@ export class CompactionComponent extends Box implements DomComponent {
     this.addInstructionChild();
 
     this.header = {
-      marker: span('', { userSelect: 'none' }),
+      marker: span('', {}),
       label: span('', { bold: true }),
       detail: span('', { dim: true }),
-      hint: span('', { dim: true, userSelect: 'none' }),
-      handoff: span('', { dim: true, userSelect: 'none' }),
+hint: inlineHint('', { dim: true }),
+      handoff: inlineHint('', { dim: true }),
     };
-    const headerBlock = multiLine('');
+    const headerBlock = multiLine('', { userSelect: 'none' });
     const { marker, label, detail, hint, handoff } = this.header;
     headerBlock.append(marker, label, detail, hint, handoff);
     this.style.paddingTop = 1;

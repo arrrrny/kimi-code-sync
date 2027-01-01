@@ -64,7 +64,7 @@ async function addKnown(terminal: CommandTerminal, name: string, ...moves: strin
 
 async function importRegistry(terminal: CommandTerminal, token: string): Promise<void> {
   await addPlatform(terminal, KEY.down, KEY.down);
-  await terminal.answer('Custom registry', KEY.down, KEY.enter);
+  await terminal.answer('Custom registry', KEY.down, KEY.down, KEY.enter);
   await terminal.answer('Registry URL', catalog.url, KEY.enter, token, KEY.enter);
 }
 
@@ -302,7 +302,7 @@ describe('importing a registry from /provider', () => {
     }
 
     await addPlatform(terminal, KEY.down, KEY.down);
-    await terminal.answer('Custom registry', KEY.down, KEY.enter);
+    await terminal.answer('Custom registry', KEY.down, KEY.down, KEY.enter);
     await terminal.answer('Registry URL', KEY.escape);
     await terminal.answer('Add New Platform', KEY.escape);
     expect(terminal.dialog()).toBe('');

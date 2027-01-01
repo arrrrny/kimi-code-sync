@@ -260,6 +260,9 @@ import {
   type ClientKind,
   IImageLimitsService,
   ISessionTakeoverService,
+  mediaExtensionForMime,
+  normalizeImageMime,
+  parseImageDataUrl,
   type SessionTakeoverMode,
   type SessionTakeoverResult,
   sessionWarnings,
@@ -385,6 +388,9 @@ import type {
   SuggestFilesStreamInput,
   TelemetryClient,
   Unsubscribe,
+  PromptInput,
+  PromptPart,
+  SessionAttachmentContent,
   UploadFileOptions,
   WorkspaceTrustInfo,
   WorkspaceTrustInfoOptions,
@@ -475,6 +481,10 @@ function promptSubmissionResult(result: {
     state: result.state,
     steered: result.steered === true,
   };
+}
+
+function mediaUrlOf(part: Exclude<PromptPart, { type: 'text' }>): string {
+  return part.type === 'image_url' ? part.imageUrl.url : part.videoUrl.url;
 }
 
 export class SDKRpcClientV2 extends SDKRpcClientBase {
@@ -762,6 +772,49 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
       stream: () => Readable.from([input.data]),
     });
     return buildDaemonFileUrl(fileId);
+  }
+
+  override async readAttachment(input: { sessionId: string; fileId: string }): Promise<SessionAttachmentContent | undefined> {
+    const store = this.requireLiveSession(input.sessionId).accessor.get(ISessionMediaStore);
+    const file = await store.open(input.fileId);
+    if (file === undefined) return undefined;
+    const chunks: Buffer[] = [];
+    for await (const chunk of file.stream()) chunks.push(Buffer.from(chunk));
+    return { data: Buffer.concat(chunks), mimeType: file.mediaType, name: file.name };
+  }
+
+  private async materializeInlineMedia(sessionId: string, parts: PromptInput): Promise<PromptInput> {
+    if (!parts.some((part) => part.type !== 'text' && mediaUrlOf(part).startsWith('data:'))) {
+      return parts;
+    }
+    const out: PromptPart[] = [];
+    for (const part of parts) {
+      if (part.type === 'text') {
+        out.push(part);
+        continue;
+      }
+      const parsed = parseImageDataUrl(mediaUrlOf(part));
+      if (parsed === null) {
+        out.push(part);
+        continue;
+      }
+      const mimeType = normalizeImageMime(parsed.mimeType);
+      try {
+        const url = await this.attachFile({
+          sessionId,
+          data: Buffer.from(parsed.base64, 'base64'),
+          options: { name: `attachment${mediaExtensionForMime(mimeType) ?? ''}`, mimeType },
+        });
+        out.push(
+          part.type === 'image_url'
+            ? { ...part, imageUrl: { ...part.imageUrl, url } }
+            : { ...part, videoUrl: { ...part.videoUrl, url } },
+        );
+      } catch {
+        out.push(part);
+      }
+    }
+    return out;
   }
 
   override async deleteFile(fileId: string): Promise<void> {
@@ -2796,7 +2849,7 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
     await this.withStaleReload(input.sessionId, async () => {
       const agent = await this.agentFacade(input.sessionId);
       await agent.prompt({
-        input: input.input,
+        input: await this.materializeInlineMedia(input.sessionId, input.input),
         promptId: input.promptId,
       });
     });
@@ -2814,7 +2867,7 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
     return this.withStaleReload(input.sessionId, async () => {
       const agent = await this.agentFacade(input.sessionId);
       const result = await agent.promptWithSkills({
-        input: input.input,
+        input: await this.materializeInlineMedia(input.sessionId, input.input),
         skills: input.skills,
         steerIfActive: input.steerIfActive,
         promptId: input.promptId,
@@ -2832,7 +2885,10 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
   override async steer(input: SessionPromptRpcInput): Promise<PromptSubmissionResult> {
     return this.withStaleReload(input.sessionId, async () => {
       const agent = await this.agentFacade(input.sessionId);
-      const result = await agent.steer({ input: input.input, promptId: input.promptId });
+      const result = await agent.steer({
+        input: await this.materializeInlineMedia(input.sessionId, input.input),
+        promptId: input.promptId,
+      });
       return promptSubmissionResult(result);
     });
   }

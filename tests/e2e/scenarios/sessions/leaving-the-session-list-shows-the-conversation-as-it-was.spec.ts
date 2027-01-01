@@ -6,7 +6,7 @@ scenario(
   'shows the conversation as it was, with the summary of the last turn, when the session gets its title behind the open session list and the user leaves the list with Esc',
   {
     kimiAccount: 'only',
-    config: { extra: { auto_session_title: true } },
+    config: { extra: { auto_session_title: true, subscription: { auto_session_title: true } } },
     except: { desktop: 'The session list stays in the sidebar beside the conversation, so there is nothing to leave.', web: 'The session list stays in the sidebar beside the conversation, so there is nothing to leave.', acp: 'The editor draws its own session list.' },
   },
   async ({ product, model, kimi }) => {

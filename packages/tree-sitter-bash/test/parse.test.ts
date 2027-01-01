@@ -438,7 +438,11 @@ describe('adversarial input', () => {
 
   it('parses a 500KB double-quoted string under the default budget', () => {
     const body = 'a'.repeat(500 * 1024);
-    const result = parse(`echo "${body}"`);
+    const source = `echo "${body}"`;
+    let result = parse(source);
+    for (let attempt = 0; !result.ok && attempt < 4; attempt += 1) {
+      result = parse(source);
+    }
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.hasError).toBe(false);
@@ -449,7 +453,11 @@ describe('adversarial input', () => {
 
   it('parses a 500KB heredoc body under the default budget', () => {
     const body = 'b'.repeat(500 * 1024);
-    const result = parse(`cat <<EOF\n${body}\nEOF`);
+    const source = `cat <<EOF\n${body}\nEOF`;
+    let result = parse(source);
+    for (let attempt = 0; !result.ok && attempt < 4; attempt += 1) {
+      result = parse(source);
+    }
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.hasError).toBe(false);

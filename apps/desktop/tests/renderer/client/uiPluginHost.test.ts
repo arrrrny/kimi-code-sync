@@ -822,6 +822,7 @@ describe('UI Plugin Sandbox Host + PLUGIN_BRIDGE_JS MessageChannel integration',
     setActivePluginHostTarget({ pluginId: 'acme-board', viewKind: 'page', viewId: 'board' });
     await vi.waitFor(() => expect(mountedCount).toBe(1));
     expect(rootContainer.innerHTML).toBe('<section>Board Ready</section>');
+    await ctx.permissions.contains({});
 
     setActivePluginHostTarget(null);
     await vi.waitFor(() => expect(unmountedCount).toBe(1));
@@ -880,6 +881,30 @@ describe('UI Plugin Sandbox Host + PLUGIN_BRIDGE_JS MessageChannel integration',
       isError: false,
     });
 
+    channel.port1.close();
+    channel.port2.close();
+  });
+
+  it('forwards disclosure:inline from ctx.tools.register to the host WebSocket bridge', async () => {
+    const { ctx, channel } = await bootConnectedBridge();
+    ctx.tools.register({
+      name: 'acme_inline_tool',
+      description: 'Inline plugin tool',
+      parameters: { type: 'object', properties: {} },
+      disclosure: 'inline',
+      async execute() {
+        return { output: 'ok' };
+      },
+    });
+    await vi.waitFor(() =>
+      expect(fakeWsConn.registerPluginTool).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pluginId: 'acme-board',
+          name: 'acme_inline_tool',
+          disclosure: 'inline',
+        }),
+      ),
+    );
     channel.port1.close();
     channel.port2.close();
   });
@@ -3090,6 +3115,7 @@ describe('UI Plugin Sandbox Host + PLUGIN_BRIDGE_JS MessageChannel integration',
         expect(mountedCount).toBe(1);
         expect(container.innerHTML).toContain('Custom Team Hub Catalog');
       });
+      await hubCtx.permissions.contains({});
 
       uiPlugins.setActivePluginHostTarget(null);
       await vi.waitFor(() => {

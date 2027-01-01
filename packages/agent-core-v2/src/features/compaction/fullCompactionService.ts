@@ -285,7 +285,7 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
       blocking: false,
       hook: (event, signal) => {
         if (event.draft.type === 'aborted' || signal.aborted) return;
-        return this.afterStep();
+        return this.afterStep(event.draft.type !== 'failed');
       },
     }));
     this._register(this.loopService.addLoopImplementer({
@@ -914,12 +914,10 @@ export class AgentFullCompactionService extends Service implements IAgentFullCom
     }
   }
 
-  private async afterStep(signal?: AbortSignal, turnId?: number): Promise<void> {
-    this.consecutiveOverflowCompactions = 0;
-    if (this.strategy.checkAfterStep && this.checkAutoCompaction(false)) {
-      if (!this.strategy.shouldBlock(this.tokenCountWithPending())) {
-        await this.block(signal, turnId);
-      }
+private async afterStep(answered: boolean): Promise<void> {
+    if (answered) this.consecutiveOverflowCompactions = 0;
+    if (this.strategy.checkAfterStep) {
+      this.checkAutoCompaction(false);
     }
   }
 

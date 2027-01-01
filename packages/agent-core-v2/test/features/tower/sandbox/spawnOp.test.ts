@@ -215,9 +215,19 @@ describe('TowerSpawnOp', () => {
         get: (id: unknown) =>
           id === (IEventBus as unknown)
             ? ix.get(IEventBus)
-            : id === (IAgentLifecycleService as unknown)
-              ? { list: () => [], handleOf: () => undefined }
-              : undefined,
+            : id === (IAgentLoopService as unknown)
+              ? {
+                  data: () => ({
+                    profileName: 'agent',
+                    modelAlias: callerModelAlias,
+                    thinkingLevel: 'off',
+                    activeToolNames: callerActiveToolNames,
+                    disallowedTools: callerDisallowedTools,
+                  }),
+                }
+              : id === (IAgentLifecycleService as unknown)
+                ? { list: () => [], handleOf: () => undefined }
+                : undefined,
       },
     } as never;
     ix.stub(IAgentLifecycleService, {

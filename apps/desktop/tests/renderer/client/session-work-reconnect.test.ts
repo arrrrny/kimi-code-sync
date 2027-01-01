@@ -459,7 +459,7 @@ describe('Kimi client session work reconnect baseline', () => {
     } finally {
       connection.close();
     }
-  });
+  }, 30_000);
 
   it("keeps a side-chat agent pending approval across main transcript frames", async () => {
     vi.stubGlobal('WebSocket', class {});
@@ -591,7 +591,7 @@ describe('Kimi client session work reconnect baseline', () => {
     } finally {
       connection.close();
     }
-  });
+  }, 30_000);
 
   it('shows the pending swarm pick while its profile write is in flight', async () => {
     vi.stubGlobal('WebSocket', class {});

@@ -694,11 +694,8 @@ async function readWaitSnapshot(
   live: ISessionScopeHandle | undefined;
 }> {
   const live = getLiveSessionById(core.accessor, id);
-  const pendingInteractions = listPendingInteractions(id);
-  let baseSession: Session;
-  if (live !== undefined) {
-    baseSession = await toLiveWireSession(core, live);
-  } else {
+  const loadBaseSession = async (): Promise<Session> => {
+    if (live !== undefined) return toLiveWireSession(core, live);
     const summary = await core.accessor.get(ISessionIndex).get(id);
     if (summary === undefined) {
       throw new Error2(ErrorCodes.SESSION_NOT_FOUND, `session ${id} does not exist`);
@@ -707,17 +704,28 @@ async function readWaitSnapshot(
     if (cwd === undefined) {
       throw new Error2(ErrorCodes.SESSION_NOT_FOUND, `session ${id} has no recoverable cwd`);
     }
-    baseSession = toWireSession(
+    return toWireSession(
       { ...summary, workspaceRoot: await workspaceRootOf(core, summary.projectId) },
       cwd,
       resolveSessionFacts(core, id),
     );
+  };
+  let pendingInteractions = listPendingInteractions(id);
+  let baseSession = await loadBaseSession();
+  for (let attempt = 0; pendingInteractions.length === 0 && isPendingInteractionFact(baseSession.pending_interaction) && attempt < 100; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    pendingInteractions = listPendingInteractions(id);
+    baseSession = await loadBaseSession();
   }
   const session =
     pendingInteractions.length > 0 && baseSession.pending_interaction === 'none'
       ? { ...baseSession, pending_interaction: pendingInteractions[0]!.kind }
       : baseSession;
   return { session, pendingInteractions, live };
+}
+
+function isPendingInteractionFact(fact: Session['pending_interaction'] | undefined): boolean {
+  return fact !== undefined && fact !== 'none';
 }
 
 async function persistSessionWrites(live: ISessionScopeHandle | undefined): Promise<void> {

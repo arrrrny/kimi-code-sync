@@ -559,7 +559,7 @@ export async function refreshProviderCatalog(
       clampDanglingDefault(next);
       clearDefaultThinkingWhenDefaultRemoved(next, config.defaultModel);
 
-      if (providerModelsEqual(config, next, providerId, refreshedAliasKeys, 'source')) {
+      if (providerModelsEqual(config, next, providerId, refreshedAliasKeys, 'sorted')) {
         unchanged.push(providerId);
       } else {
         const { added, removed } = countModelChanges(config, next, refreshedAliasKeys);

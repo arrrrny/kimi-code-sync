@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+export const allowMissing = <T extends z.ZodType>(schema: T) => z.preprocess((value) => value, schema);
+
+export const limitUtf16Length = (schema: z.ZodString, max: number) =>
+  schema.max(max, { abort: true }).check((ctx) => {
+    if (ctx.value.length <= max) return;
+    ctx.issues.push({ code: 'too_big', origin: 'string', maximum: max, inclusive: true, input: ctx.value });
+  });
+
 const ISO_8601_REGEX =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/;
 

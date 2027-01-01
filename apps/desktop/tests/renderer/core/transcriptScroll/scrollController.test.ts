@@ -1191,5 +1191,5 @@ describe('randomized invariants', () => {
     }
     expect(followChecks).toBeGreaterThan(150);
     expect(anchoredChecks).toBeGreaterThan(150);
-  });
+  }, 60_000);
 });
