@@ -57,6 +57,10 @@ merged":
 - 常规 PR 测试运行在 Linux；改到桌面端等路径时，`.github/workflows/desktop-ci.yml` 还在 Windows 上跑一组专项用例。Vitest 全量单测每晚随 E2E 夜跑在 main 上用 Windows 跑一遍，没通过就和 E2E 的失败发在同一张飞书卡片上。要在 Windows 上核对自己的分支，就手动触发 desktop-ci：`gh workflow run desktop-ci.yml --ref <分支> -f tests="<文件或目录>"`，不填 `tests` 时按 `shards` 分片跑全量。改动涉及路径、子进程、shell 或终端输入时，在 PR 里写明在哪些平台核对过、怎么核对的。
 - 只汇报你实际运行过的命令和结果。某项检查没法运行，就写「未验证」和原因；不要把已有的失败写成通过。
 
+- Vitest worker bound: run the full suite with `--maxWorkers=4` (or the repo's
+  pinned `maxWorkers: 4` config) — never the default all-cores
+  fan-out on a shared host (forklift#2773).
+
 **Never merge or close a PR by hand, and never merge one because it "looks
 finished".** A hand merge lands the code while findings are still open: the
 pool's fixes task is then killed by its closed-PR guard — the dispatcher log

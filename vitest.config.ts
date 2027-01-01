@@ -6,6 +6,7 @@ import { TimedSequencer } from './scripts/vitest-shards.mjs';
 
 export default defineConfig({
   test: {
+    maxWorkers: 4,
     sequence: { sequencer: TimedSequencer },
     projects: [
       'packages/*/vitest.config.ts',
