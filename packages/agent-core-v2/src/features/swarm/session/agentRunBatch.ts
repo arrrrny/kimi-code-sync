@@ -39,6 +39,7 @@ export type AgentRunAttemptHandle = {
   }>;
 };
 
+const INITIAL_LAUNCH_LIMIT = 5;
 const INITIAL_LAUNCH_INTERVAL_MS = 700;
 const RATE_LIMIT_RETRY_BASE_MS = 3000;
 const RATE_LIMIT_RETRY_FACTOR = 2;
@@ -105,6 +106,7 @@ type ActiveAttempt<T> = {
 
 export type AgentRunBatchOptions<T = unknown> = {
   readonly maxConcurrency?: number;
+  readonly warmup?: boolean;
   readonly signal?: AbortSignal;
   readonly onStarted?: (task: QueuedAgentRunTask<T>, handle: AgentRunAttemptHandle) => void;
   readonly onSettled?: (result: AgentRunResult<T>) => void;
@@ -120,6 +122,7 @@ export class AgentRunBatch<T> {
   private readonly batchAbortListener: () => void;
   private readonly pendingStopUnlinks: Array<() => void> = [];
   private readonly maxConcurrency: number | undefined;
+  private readonly warmupEnabled: boolean;
   private warmupGateOpen = false;
   private normalLaunchCount = 0;
   private normalLaunchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -143,6 +146,10 @@ export class AgentRunBatch<T> {
     private readonly options: AgentRunBatchOptions<T> = {},
   ) {
     this.maxConcurrency = options.maxConcurrency;
+    this.warmupEnabled =
+      options.warmup ??
+      (process.env['KIMI_CODE_SWARM_WARMUP'] === 'first-token' ||
+        (process.env['KIMI_CODE_SWARM_WARMUP_INITIAL_DELAY_MS'] ?? '') !== '');
     this.states = tasks.map((task, index) => ({
       index,
       task,
@@ -204,6 +211,41 @@ export class AgentRunBatch<T> {
   private scheduleNormalLaunch(): void {
     if (this.finished || this.rateLimitMode || this.controller.signal.aborted) return;
 
+    if (this.warmupEnabled) {
+      this.scheduleWarmupLaunch();
+      return;
+    }
+
+    while (
+      this.normalLaunchCount < INITIAL_LAUNCH_LIMIT &&
+      this.pending.length > 0 &&
+      !this.rateLimitMode &&
+      !this.isAtConcurrencyLimit()
+    ) {
+      this.startAttempt(this.pending.shift()!);
+      this.normalLaunchCount += 1;
+    }
+
+    if (
+      this.pending.length === 0 ||
+      this.rateLimitMode ||
+      this.normalLaunchTimer !== undefined ||
+      this.isAtConcurrencyLimit()
+    ) {
+      return;
+    }
+
+    this.normalLaunchTimer = setTimeout(() => {
+      this.normalLaunchTimer = undefined;
+      if (this.finished || this.rateLimitMode || this.pending.length === 0) return;
+      if (this.isAtConcurrencyLimit()) return;
+      this.startAttempt(this.pending.shift()!);
+      this.normalLaunchCount += 1;
+      this.schedule();
+    }, INITIAL_LAUNCH_INTERVAL_MS);
+  }
+
+  private scheduleWarmupLaunch(): void {
     if (
       this.pending.length > 0 &&
       !this.isAtConcurrencyLimit() &&
@@ -331,7 +373,7 @@ export class AgentRunBatch<T> {
 
     attempt.state.agentId = handle.agentId;
     this.options.onStarted?.(task, handle);
-    if (!this.warmupGateOpen && handle.firstToken !== undefined) {
+    if (this.warmupEnabled && !this.warmupGateOpen && handle.firstToken !== undefined) {
       void handle.firstToken.then(() => this.openWarmupGate());
     }
     try {
@@ -410,7 +452,7 @@ export class AgentRunBatch<T> {
     } else {
       this.requeueRateLimited(attempt, outcome.agentId);
     }
-    this.openWarmupGate();
+    if (this.warmupEnabled) this.openWarmupGate();
     this.schedule();
   }
 
@@ -423,7 +465,7 @@ export class AgentRunBatch<T> {
       status: 'failed',
       error: error instanceof Error ? error.message : String(error),
     });
-    this.openWarmupGate();
+    if (this.warmupEnabled) this.openWarmupGate();
     this.schedule();
   }
 

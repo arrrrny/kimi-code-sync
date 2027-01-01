@@ -1,6 +1,6 @@
 import { deferred } from '@moonshot-ai/testkit/fixtures';
 import { agent as subagent, bash, call, held, httpError, reply, say, type ScriptedStep } from '@moonshot-ai/testkit/model';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { IAgentLoopService } from '#/agent/loop/loop';
 import { InMemoryStorageService } from '#/persistence/backends/memory/inMemoryStorageService';
@@ -19,6 +19,7 @@ import {
 
 const model = useTestkitModel();
 const LIMIT = 'KIMI_CODE_AGENT_SWARM_MAX_CONCURRENCY';
+const WARMUP = 'KIMI_CODE_SWARM_WARMUP';
 const MINUTE = 60_000;
 const FAST = {
   models: { fast: { provider: 'test-provider', model: 'fast-model', maxContextSize: 100_000 } },
@@ -36,6 +37,10 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   await session.dispose();
+});
+
+beforeEach(() => {
+  vi.stubEnv(WARMUP, 'first-token');
 });
 
 async function open(...inputs: TestAgentInput[]): Promise<void> {
