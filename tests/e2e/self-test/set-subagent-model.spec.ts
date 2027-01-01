@@ -1,6 +1,6 @@
 import { agent, held, say } from '@moonshot-ai/testkit/model';
 
-import { expect, selfTest } from '../support/scenario';
+import { expect, selfTest, TIMEOUTS } from '../support/scenario';
 
 const HELPER = 'Helper Model';
 const TWO_MODELS = { config: { models: { helper: { provider: 'testkit', model: 'testkit-helper', maxContextSize: 262_144, displayName: HELPER } } } };
@@ -50,7 +50,7 @@ selfTest('setSubagentModel', {
       run: async ({ product, model }) => {
         model.script(held('reply', say('First answer.')));
         await product.send('Answer slowly.');
-        await model.hold('reply').reached();
+        await model.hold('reply').reached({ timeoutMs: TIMEOUTS.server });
         await expect(product.setSubagentModel(HELPER)).rejects.toThrow('needs an idle product');
         model.hold('reply').release();
         await product.waitIdle();

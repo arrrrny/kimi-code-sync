@@ -391,7 +391,7 @@ export class FakeModelImpl implements FakeModel {
     if (step.kind === 'reply' && this.options.checkCalls !== false) {
       for (const problem of callProblems(step, record.view.tools)) this.problem(`request #${record.index} (${lane.name}): ${problem}`);
     }
-    if (step.kind === 'reply') this.sent.record(record.view.model, step, (callIndex, call) => call.id ?? this.callId(record.index, callIndex), codec.name === 'anthropic' ? conversationOf(body) : undefined);
+    if (step.kind === 'reply') this.sent.record(codec.name, record.view.model, step, (callIndex, call) => call.id ?? this.callId(record.index, callIndex), codec.name === 'anthropic' ? conversationOf(body) : undefined);
     record.playing(step);
     try {
       await play(step, this.playbackOf(step, record, codec, sink));
@@ -484,10 +484,12 @@ export class FakeModelImpl implements FakeModel {
   }
 
   private playbackOf(step: ScriptedStep, record: RecordedRequest, codec: ProtocolCodec, sink: PlaybackSink): Playback {
+    const usage = step.kind === 'reply' ? resolveUsage(step, record.rawBody, this.cachedTokensOf(step, record)) : null;
+    record.reported(usage);
     const context: EncodeContext = {
       responseId: (step.kind === 'reply' ? step.responseId : undefined) ?? `testkit-${record.index}`,
       model: record.view.model ?? DEFAULT_MODELS[0] ?? 'testkit-model',
-      usage: step.kind === 'reply' ? resolveUsage(step, record.rawBody, this.cachedTokensOf(step, record)) : null,
+      usage,
       callId: (callIndex, call) => call.id ?? this.callId(record.index, callIndex),
       asServed: this.options.serviceStreams === true,
     };

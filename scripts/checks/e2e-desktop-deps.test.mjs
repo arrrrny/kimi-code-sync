@@ -53,7 +53,7 @@ await test('a missing Desktop dependency triggers one update and installation wi
       assert.ok(call.includes('-o Dir::Etc::sourceparts=- '));
     }
     assert.match(calls[0], /^timeout --kill-after=10 120 apt-get .*--no-list-cleanup update$/);
-    assert.match(calls[1], /^timeout --kill-after=10 120 apt-get .*install .*--no-upgrade --download-only /);
+    assert.match(calls[1], /^timeout --kill-after=10 900 apt-get .*install .*--no-upgrade --download-only /);
     assert.match(calls[2], /^apt-get .*install .*--no-upgrade /);
     for (const call of calls.slice(1)) assert.ok(call.split(' ').includes(name));
   }

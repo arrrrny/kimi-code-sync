@@ -343,6 +343,8 @@ export function stubLoopWithHooks(options: StubLoopOptions = {}): StubLoop {
     moveQueued: () => false,
     registerSuspensionBarrier: () => toDisposable(() => {}),
     registerSteerCheck: () => toDisposable(() => {}),
+    onDidChangeQueuedSteers: () => toDisposable(() => {}),
+    queuedSteerState: () => undefined,
     acquireGate: () => ({ dispose: () => {} }),
     hasPersistedState: false,
     baselineTools: () => [],
