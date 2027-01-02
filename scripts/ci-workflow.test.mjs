@@ -136,13 +136,17 @@ await test('E2E schedules run 04:07 nightly and 13:35/18:35 Beijing time and nev
   assert.deepEqual(beijingTimes, ['04:07', '13:35', '18:35']);
 });
 
-await test('E2E concurrency isolates scheduled runs without cancelling and keeps PR and branch manual cancellation rules', () => {
+await test('E2E scheduled runs share one cancellable group while manual main and notify runs stay isolated', () => {
   const night = e2eConcurrency({ eventName: 'schedule', schedule: '7 20 * * *', runId: 101 });
   const dayA = e2eConcurrency({ eventName: 'schedule', schedule: '35 5 * * *', runId: 102 });
   const dayB = e2eConcurrency({ eventName: 'schedule', schedule: '35 10 * * *', runId: 103 });
   const manualMain = e2eConcurrency({ eventName: 'workflow_dispatch', branch: 'main', runId: 104 });
-  for (const run of [night, dayA, dayB, manualMain]) assert.equal(run.cancels, false);
-  assert.equal(new Set([night, dayA, dayB, manualMain].map(run => run.group)).size, 4);
+  for (const run of [night, dayA, dayB]) {
+    assert.equal(run.cancels, true);
+    assert.equal(run.group, night.group);
+  }
+  assert.equal(manualMain.cancels, false);
+  assert.notEqual(manualMain.group, night.group);
   assert.equal(e2eConcurrency({ eventName: 'push', branch: 'main', runId: 105 }).cancels, false);
 
   const pr = e2eConcurrency({ eventName: 'pull_request', number: 7, branch: 'feature-x', action: 'synchronize', runId: 201 });
@@ -294,4 +298,17 @@ await test('every e2e job that needs gate outputs declares gate in needs', () =>
     const text = JSON.stringify(job);
     if (text.includes('needs.gate.outputs')) assert.ok([job.needs ?? []].flat().includes('gate'), `${id} must declare needs: gate`);
   }
+});
+
+await test('sync-upstream builds on the live origin/master tip and reconciles a moved master without force', () => {
+  const steps = workflowOf('sync-upstream.yml').jobs.sync.steps;
+  const step = name => steps.find(s => s.name === name);
+  const switchRun = step('Switch to master').run;
+  assert.match(switchRun, /git fetch origin "\+refs\/heads\/master:refs\/remotes\/origin\/master"/);
+  assert.match(switchRun, /git checkout -B master origin\/master/);
+  const pushRun = step('Push').run;
+  assert.match(pushRun, /for attempt in 1 2 3/);
+  assert.match(pushRun, /git fetch origin "\+refs\/heads\/master:refs\/remotes\/origin\/master"/);
+  assert.match(pushRun, /git merge --no-edit origin\/master/);
+  assert.doesNotMatch(pushRun, /git push\s+(?:-f|--force)\b/, 'the reconcile must never force-push');
 });
